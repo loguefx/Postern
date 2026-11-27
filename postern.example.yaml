@@ -1,0 +1,27 @@
+# How Postern connects to things. People, groups, apps, devices and categories
+# are managed in Postern's web UI, not here.
+
+server:
+  listen: ":8088"
+  data_dir: "/data"
+
+directory:
+  # LLDAP stores the people and groups; only Postern talks to it directly.
+  url: "ldap://127.0.0.1:3891"
+  api_url: "http://127.0.0.1:17170"
+  base_dn: "dc=home,dc=lan"
+  admin_user: "admin"
+  admin_dn: "uid=admin,ou=people,dc=home,dc=lan"
+  admin_password_file: "/run/secrets/lldap_admin"
+
+# Your apps point their LDAP settings here. Postern passes everything to LLDAP
+# and notes which app signed whom in.
+ldap_proxy:
+  listen: ":3890"
+  advertise_host: ""   # the address apps use; blank = this machine's LAN address
+
+firewall:
+  # Leave false unless Postern runs on the box that routes your network.
+  enforce: false
+  lan: ""      # blank = detect (e.g. 192.168.0.0/24)
+  scan: true   # find devices on the LAN every 5 minutes

@@ -1,0 +1,28 @@
+{{define "title"}}Groups · Postern{{end}}
+{{define "content"}}
+<div class="cols">
+  <section>
+    <h1>Groups</h1>
+    <p class="muted">Put people in groups, then choose which groups can use each app. Admins can always use everything.</p>
+    <table class="list">
+      <thead><tr><th>Group</th><th>People</th><th>Can use</th></tr></thead>
+      <tbody>
+      {{range .Groups}}
+        <tr>
+          <td><a href="/admin/groups/{{.ID}}"><b>{{.Name}}</b></a>{{if .IsAdmins}}<div class="muted small">Can manage Postern</div>{{end}}</td>
+          <td>{{range .Members}}<span class="chip">{{.}}</span>{{else}}<span class="muted">Nobody yet</span>{{end}}</td>
+          <td>{{if .IsAdmins}}<span class="muted">Every app</span>{{else}}{{range .Apps}}<span class="chip">{{.}}</span>{{else}}<span class="muted">No apps yet</span>{{end}}{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </section>
+  <section class="card">
+    <h2>New group</h2>
+    <form method="post" action="/admin/groups">
+      <label>Name<input name="name" required maxlength="40" placeholder="Family, Friends, Movie night…"></label>
+      <button class="primary">Create group</button>
+    </form>
+  </section>
+</div>
+{{end}}

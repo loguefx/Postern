@@ -1,0 +1,146 @@
+{{define "title"}}{{.App.Name}} · Postern{{end}}
+{{define "content"}}
+<p><a href="/admin/apps">← Apps</a></p>
+<div class="apphead">
+  <div class="glyph">{{.Tile.Initial}}</div>
+  <div>
+    <h1>{{.App.Name}}</h1>
+    <p class="muted"><span class="dot {{.Tile.Status.State}}"></span> {{.Tile.Status.Label}}
+      {{if .Tile.Status.Code}}· {{ms .Tile.Status.Latency}}{{else if .Tile.Status.Detail}}· <span class="small">{{.Tile.Status.Detail}}</span>{{end}}
+      · <a href="{{.App.URL}}" target="_blank" rel="noopener">{{.App.URL}}</a></p>
+  </div>
+</div>
+
+<section class="card">
+  <div class="statushead"><h2>Last 24 hours</h2><a href="/admin/apps/{{.App.ID}}/history">Full history and calendar →</a></div>
+  {{if .Day.HasData}}
+  <div class="strip mini" role="list" aria-label="Status over the last 24 hours">
+    {{range .Day.Strip}}<span role="listitem" class="st {{.State}}" style="flex-grow: {{.Grow}}" title="{{.Tip}}" aria-label="{{.Tip}}"></span>{{end}}
+  </div>
+  <p class="muted small">{{.Day.Uptime}} up · {{.Day.Outages}} outage{{if ne .Day.Outages 1}}s{{end}}</p>
+  {{else}}<p class="muted small">History starts building now. Postern checks every 30 seconds.</p>{{end}}
+</section>
+
+<section class="card gap">
+  <h2>Who can use {{.App.Name}}</h2>
+  <p class="muted small">This one choice decides who sees the {{.App.Name}} tile, who can sign in to it with their Postern account, and (once the firewall is on) whose devices can reach it.</p>
+  <form method="post" action="/admin/apps/{{.App.ID}}">
+    <input type="hidden" name="name" value="{{.App.Name}}"><input type="hidden" name="url" value="{{.App.URL}}">
+    <input type="hidden" name="kind" value="{{if .App.Kind}}{{.App.Kind}}{{else}}other{{end}}">
+    <label class="check"><input type="checkbox" checked disabled> Admins <span class="muted small">(always)</span></label>
+    {{range .Groups}}<label class="check"><input type="checkbox" name="group" value="{{.ID}}"{{if .Member}} checked{{end}}> {{.Name}}</label>{{end}}
+    {{if .Groups}}<button class="primary">Save</button>
+    {{else}}<p class="note small">Right now only Admins can use {{.App.Name}}. <a href="/admin/groups">Make a group</a> (like "Friends" or "Family"), then tick it here.</p>{{end}}
+  </form>
+</section>
+
+<section class="card gap">
+  <h2>Sign in to {{.App.Name}} with Postern accounts</h2>
+  {{if not .App.ServiceLogin}}
+    <p>Let people sign in to {{.App.Name}} with the same username and password they use for Postern. {{if .KindName}}{{.KindName}} calls this <b>LDAP</b>{{else}}Most apps call this <b>LDAP</b>{{end}}, but you won't need to know how it works.</p>
+    <form method="post" action="/admin/apps/{{.App.ID}}/login"><button class="primary">Set up sign-in</button></form>
+  {{else}}
+    {{if not .KindName}}<p class="note small">Postern doesn't have a guide made for this app, so these steps are general. Each line lists the names apps usually use for that field.</p>{{end}}
+    <ol class="steps">
+      {{range $i, $st := .Steps}}
+      <li>
+        <h3>{{.Title}}</h3>
+        {{with .Where}}<p class="where">{{.}}</p>{{end}}
+        {{with .Text}}<p>{{.}}</p>{{end}}
+        {{if .Fields}}
+        <table class="fields">
+          {{range $j, $f := .Fields}}
+          <tr>
+            <th>{{$f.Label}}</th>
+            <td>
+              {{if eq $f.Action "type"}}
+                {{if $f.Secret}}<details><summary>Show password</summary><code id="f{{$i}}-{{$j}}">{{$f.Value}}</code></details>
+                {{else}}<code id="f{{$i}}-{{$j}}">{{$f.Value}}</code>{{end}}
+              {{else if eq $f.Action "tick"}}<b>Tick it</b>
+              {{else if eq $f.Action "untick"}}<span class="muted">Leave unticked</span>
+              {{else}}<span class="muted">Leave as it is</span>{{end}}
+              {{with $f.Note}}<div class="muted small">{{.}}</div>{{end}}
+            </td>
+            <td>{{if eq $f.Action "type"}}<button type="button" class="small" data-copy="f{{$i}}-{{$j}}">Copy</button>{{end}}</td>
+          </tr>
+          {{end}}
+        </table>
+        {{end}}
+        {{with .Press}}<p class="press">Then press <b>{{.}}</b>.</p>{{end}}
+        {{if .Live}}
+        <div class="live{{if $.Usage.Seen}} on{{end}}" data-live="/admin/apps/{{$.App.ID}}/signin" data-app="{{$.App.Name}}">
+          <span class="dot {{if $.Usage.Seen}}up{{else}}unknown{{end}}"></span>
+          <span class="livetext">{{if $.Usage.Seen}}{{$.App.Name}} is connected to Postern.{{else}}Waiting for {{$.App.Name}} to connect…{{end}}</span>
+        </div>
+        {{end}}
+      </li>
+      {{end}}
+      <li>
+        <h3>Check that it works</h3>
+        <form class="inline" data-test="/admin/apps/{{.App.ID}}/test">
+          <input name="username" placeholder="A username, e.g. sean" autocapitalize="none" aria-label="Username" required>
+          <button>Can they sign in?</button>
+        </form>
+        <p class="testresult" aria-live="polite"></p>
+        <p class="muted small">Then try signing in to {{.App.Name}} as that person, with their Postern password.</p>
+      </li>
+    </ol>
+    <details class="gap">
+      <summary>Something not right?</summary>
+      <p class="small">Lost the password, or {{.App.Name}} says it can't connect? Make a new one and paste it into the password field from step 2.</p>
+      <form method="post" action="/admin/apps/{{.App.ID}}/login/rotate"><button class="small">New password for {{.App.Name}}</button></form>
+      <p class="small gap">Stop letting people sign in to {{.App.Name}} with Postern accounts:</p>
+      <form method="post" action="/admin/apps/{{.App.ID}}/login/remove" data-confirm="Stop Postern sign-in for {{.App.Name}}? People will need {{.App.Name}}'s own passwords again.">
+        <button class="small link">Stop using Postern sign-in</button></form>
+    </details>
+  {{end}}
+</section>
+
+<section class="card gap">
+  <h2>Details</h2>
+  <form method="post" action="/admin/apps/{{.App.ID}}">
+    {{range .Groups}}{{if .Member}}<input type="hidden" name="group" value="{{.ID}}">{{end}}{{end}}
+    <label>Name<input name="name" required maxlength="40" value="{{.App.Name}}"></label>
+    <label>Address<input name="url" required value="{{.App.URL}}"></label>
+    <label>What is it?<select name="kind">
+      <option value="jellyfin"{{if eq .App.Kind "jellyfin"}} selected{{end}}>Jellyfin</option>
+      <option value="other"{{if ne .App.Kind "jellyfin"}} selected{{end}}>Something else</option>
+    </select><small class="muted">Picks the sign-in guide. Postern recognizes Jellyfin by itself.</small></label>
+    <button>Save details</button>
+  </form>
+  {{with .Target.Error}}<p class="flash err small">{{.}}</p>{{end}}
+  <form class="gap" method="post" action="/admin/apps/{{.App.ID}}/delete" data-confirm="Remove {{.App.Name}} from Postern? The app itself isn't touched.">
+    <button class="danger small">Remove from Postern</button>
+  </form>
+</section>
+
+<script>
+(function () {
+  // Live "connected" indicator
+  document.querySelectorAll('[data-live]').forEach(function (box) {
+    var dot = box.querySelector('.dot'), text = box.querySelector('.livetext'), app = box.dataset.app;
+    function poll() {
+      fetch(box.dataset.live, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (s) {
+        if (s.seen) {
+          box.classList.add('on'); dot.className = 'dot ' + (s.last_ok ? 'up' : 'degraded');
+          text.textContent = app + ' is connected to Postern (last ' + s.last + ', ' + s.ok + ' ok' + (s.fail ? ', ' + s.fail + ' failed' : '') + ')' +
+            (s.people && s.people.length ? '. Recently signed in: ' + s.people.join(', ') : '') + '.';
+        }
+      }).catch(function () {});
+    }
+    setInterval(poll, 3000);
+  });
+  // "Can they sign in?"
+  document.querySelectorAll('form[data-test]').forEach(function (f) {
+    var out = f.parentElement.querySelector('.testresult');
+    f.addEventListener('submit', function (e) {
+      e.preventDefault(); out.textContent = 'Checking…'; out.className = 'testresult';
+      fetch(f.dataset.test, { method: 'POST', body: new FormData(f), credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (res) { out.textContent = (res.ok ? '✓ ' : '✕ ') + res.message; out.className = 'testresult ' + (res.ok ? 'yes' : 'no'); })
+        .catch(function () { out.textContent = 'Couldn\'t check right now.'; });
+    });
+  });
+})();
+</script>
+{{end}}

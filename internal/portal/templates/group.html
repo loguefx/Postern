@@ -1,0 +1,42 @@
+{{define "title"}}{{.Group.DisplayName}} · Postern{{end}}
+{{define "content"}}
+<p><a href="/admin/groups">← Groups</a></p>
+<h1>{{.Group.DisplayName}}</h1>
+{{if .IsAdmins}}<p class="muted">People in Admins can manage Postern and use every app. This group can't be renamed or deleted.</p>{{end}}
+<div class="cols">
+  <section class="card">
+    <h2>People</h2>
+    <table class="list">
+      <tbody>
+      {{range .Members}}
+        <tr><td><a href="/admin/people/{{.ID}}">{{.Name}}</a> <span class="muted small">{{.ID}}</span></td>
+          <td class="actions"><form method="post" action="/admin/groups/{{$.Group.ID}}/members/{{.ID}}/remove"><button class="small link">Remove</button></form></td></tr>
+      {{else}}
+        <tr><td class="muted">Nobody in this group yet.</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{if .Others}}
+    <form class="inline" method="post" action="/admin/groups/{{.Group.ID}}/members">
+      <select name="user" aria-label="Person to add">{{range .Others}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+      <button>Add</button>
+    </form>
+    {{end}}
+  </section>
+  <section class="card">
+    <h2>Can use</h2>
+    {{if .IsAdmins}}<p class="muted">Every app.</p>{{else}}
+    <p>{{range .Apps}}<a class="chip" href="/admin/apps/{{.ID}}">{{.Name}}</a>{{else}}<span class="muted">No apps yet. Choose groups on each app's page.</span>{{end}}</p>
+    <h2>Rename</h2>
+    <form class="inline" method="post" action="/admin/groups/{{.Group.ID}}/rename">
+      <input name="name" required maxlength="40" value="{{.Group.DisplayName}}" aria-label="Group name">
+      <button>Rename</button>
+    </form>
+    <h2>Delete</h2>
+    <form method="post" action="/admin/groups/{{.Group.ID}}/delete" data-confirm="Delete {{.Group.DisplayName}}? Its people lose the apps this group gave them.">
+      <button class="danger">Delete group</button>
+    </form>
+    {{end}}
+  </section>
+</div>
+{{end}}

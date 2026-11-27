@@ -1,0 +1,45 @@
+{{define "title"}}Invites · Postern{{end}}
+{{define "content"}}
+<div class="cols">
+  <section>
+    <h1>Invites</h1>
+    <p class="muted">Send someone a link. They choose a username and password and land in the group you picked.</p>
+    {{if .Localhost}}<p class="note small">You're browsing Postern as localhost, so invite links will say localhost too. Open Postern by its network address before sending one.</p>{{end}}
+    {{with .NewLink}}
+    <div class="card highlight">
+      <b>Your new invite link</b>
+      <div class="copyrow"><code id="newlink">{{.}}</code><button type="button" data-copy="newlink">Copy</button></div>
+      <p class="muted small">Anyone with this link can sign up, so send it privately.</p>
+    </div>
+    {{end}}
+    <table class="list">
+      <thead><tr><th>Group</th><th>Status</th><th>Used</th><th></th></tr></thead>
+      <tbody>
+      {{range .Invites}}
+        <tr>
+          <td><b>{{.GroupName}}</b>{{with .Note}}<div class="muted small">{{.}}</div>{{end}}</td>
+          <td>{{if .Valid}}<span class="chip ok">Active</span><div class="muted small">until {{when .Expires}}</div>{{else}}<span class="chip">{{.Status}}</span>{{end}}</td>
+          <td>{{.Uses}}{{if .MaxUses}} of {{.MaxUses}}{{end}}{{with .UsedBy}}<div class="muted small">{{range $i, $u := .}}{{if $i}}, {{end}}{{$u}}{{end}}</div>{{end}}</td>
+          <td class="actions">
+            {{if .Valid}}<code id="l{{.Token}}" hidden>{{.Link}}</code><button type="button" class="small" data-copy="l{{.Token}}">Copy link</button>{{end}}
+            <form method="post" action="/admin/invites/{{.Token}}/revoke"><button class="small link">{{if .Valid}}Revoke{{else}}Clear{{end}}</button></form>
+          </td>
+        </tr>
+      {{else}}
+        <tr><td colspan="4" class="muted">No invites yet.</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </section>
+  <section class="card">
+    <h2>New invite</h2>
+    <form method="post" action="/admin/invites">
+      <label>They join<select name="group" required>{{range .Groups}}{{if ne .ID $.Admins}}<option value="{{.ID}}">{{.DisplayName}}</option>{{end}}{{end}}{{range .Groups}}{{if eq .ID $.Admins}}<option value="{{.ID}}">{{.DisplayName}} (full control)</option>{{end}}{{end}}</select></label>
+      <label>Link works for<select name="ttl"><option value="1h">1 hour</option><option value="24h">1 day</option><option value="168h" selected>1 week</option></select></label>
+      <label>Can be used<select name="uses"><option value="1" selected>Once</option><option value="5">5 times</option><option value="0">Any number of times</option></select></label>
+      <label>Note <span class="muted">(optional, only you see it)</span><input name="note" placeholder="For Sean"></label>
+      <button class="primary">Create link</button>
+    </form>
+  </section>
+</div>
+{{end}}

@@ -1,0 +1,35 @@
+{{define "title"}}People · Postern{{end}}
+{{define "content"}}
+<div class="cols">
+  <section>
+    <h1>People</h1>
+    <table class="list">
+      <thead><tr><th>Name</th><th>Groups</th></tr></thead>
+      <tbody>
+      {{range .People}}
+        <tr>
+          <td><a href="/admin/people/{{.ID}}"><b>{{.DisplayName}}</b></a>
+            <div class="muted small">{{.ID}}{{with .Email}} · {{.}}{{end}}</div></td>
+          <td>{{if .Owner}}<span class="chip owner">Recovery account</span>{{end}}{{range .Groups}}<span class="chip">{{.}}</span>{{else}}{{if not .Owner}}<span class="muted">No groups</span>{{end}}{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </section>
+  <section class="card">
+    <h2>Add a person</h2>
+    <form method="post" action="/admin/people">
+      <label>Username<input name="username" required pattern="[a-z0-9][a-z0-9._\-]{1,31}" autocapitalize="none" placeholder="sean">
+        <small class="muted">Lowercase letters, numbers, dot, dash, underscore</small></label>
+      <label>Display name<input name="display" placeholder="Sean"></label>
+      <label>Email <span class="muted">(optional)</span><input name="email" type="email"></label>
+      <label>Password<input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+      {{if .Groups}}<fieldset><legend>Groups</legend>
+        {{range .Groups}}<label class="check"><input type="checkbox" name="group" value="{{.ID}}"> {{.DisplayName}}</label>{{end}}
+      </fieldset>{{end}}
+      <button class="primary">Add person</button>
+    </form>
+    <p class="muted small">Or <a href="/admin/invites">send an invite link</a> and let them choose their own password.</p>
+  </section>
+</div>
+{{end}}

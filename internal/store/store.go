@@ -1,0 +1,199 @@
+// Package store keeps Postern's own state (apps, device categories, devices)
+// in one JSON file, written atomically. People and groups live in LLDAP.
+package store
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
+type App struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	URL    string `json:"url"`
+	Kind   string `json:"kind,omitempty"` // "jellyfin", or "" for anything else (picks the setup guide)
+	Groups []int  `json:"groups"`         // LLDAP group ids allowed to see and reach it
+	// ServiceLogin is the directory account this app signs in with, if you made one.
+	ServiceLogin string    `json:"service_login,omitempty"`
+	Created      time.Time `json:"created"`
+}
+
+// Policy is what a device category may do on the network.
+type Policy string
+
+const (
+	PolicyFull     Policy = "full"     // internet + everything on the LAN (subject to app rules)
+	PolicyInternet Policy = "internet" // internet only, no LAN
+	PolicyLAN      Policy = "lan"      // LAN only, no internet
+	PolicyBlocked  Policy = "blocked"  // nothing
+)
+
+var Policies = []Policy{PolicyFull, PolicyInternet, PolicyLAN, PolicyBlocked}
+
+func (p Policy) Valid() bool {
+	for _, q := range Policies {
+		if p == q {
+			return true
+		}
+	}
+	return false
+}
+
+func (p Policy) Label() string {
+	switch p {
+	case PolicyFull:
+		return "Internet and home network"
+	case PolicyInternet:
+		return "Internet only"
+	case PolicyLAN:
+		return "Home network only"
+	case PolicyBlocked:
+		return "Blocked"
+	}
+	return string(p)
+}
+
+type Category struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Policy Policy `json:"policy"`
+}
+
+type Device struct {
+	MAC       string    `json:"mac"`
+	IP        string    `json:"ip"`
+	Hostname  string    `json:"hostname,omitempty"` // from reverse DNS
+	Name      string    `json:"name,omitempty"`     // your label
+	Category  string    `json:"category,omitempty"` // category id; "" = uncategorized
+	Owner     string    `json:"owner,omitempty"`    // directory user id
+	FirstSeen time.Time `json:"first_seen"`
+	LastSeen  time.Time `json:"last_seen"`
+}
+
+func (d Device) Label() string {
+	switch {
+	case d.Name != "":
+		return d.Name
+	case d.Hostname != "":
+		return d.Hostname
+	}
+	return d.IP
+}
+
+type State struct {
+	Apps       []App      `json:"apps"`
+	Categories []Category `json:"categories"`
+	Devices    []Device   `json:"devices"`
+	// Unknown is the policy for devices with no category.
+	UnknownPolicy Policy `json:"unknown_policy,omitempty"`
+}
+
+func (s *State) App(id string) *App {
+	for i := range s.Apps {
+		if s.Apps[i].ID == id {
+			return &s.Apps[i]
+		}
+	}
+	return nil
+}
+
+func (s *State) Category(id string) *Category {
+	for i := range s.Categories {
+		if s.Categories[i].ID == id {
+			return &s.Categories[i]
+		}
+	}
+	return nil
+}
+
+func (s *State) Device(mac string) *Device {
+	for i := range s.Devices {
+		if s.Devices[i].MAC == mac {
+			return &s.Devices[i]
+		}
+	}
+	return nil
+}
+
+// PolicyFor is the network policy that applies to a device.
+func (s *State) PolicyFor(d Device) Policy {
+	if c := s.Category(d.Category); c != nil {
+		return c.Policy
+	}
+	if s.UnknownPolicy != "" {
+		return s.UnknownPolicy
+	}
+	return PolicyFull
+}
+
+type Store struct {
+	mu    sync.Mutex
+	path  string
+	state State
+}
+
+func Open(path string) (*Store, error) {
+	s := &Store{path: path}
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, &s.state); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return s, nil
+}
+
+// View gives read access to a consistent copy of the state.
+func (s *Store) View() State {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	raw, _ := json.Marshal(s.state) // deep copy
+	var c State
+	_ = json.Unmarshal(raw, &c)
+	return c
+}
+
+// Update changes the state and saves it; if fn returns an error nothing is saved.
+func (s *Store) Update(fn func(*State) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	raw, _ := json.Marshal(s.state)
+	var draft State
+	_ = json.Unmarshal(raw, &draft)
+	if err := fn(&draft); err != nil {
+		return err
+	}
+	out, err := json.MarshalIndent(draft, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+		return err
+	}
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, out, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		return err
+	}
+	s.state = draft
+	return nil
+}
+
+func NewID() string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}

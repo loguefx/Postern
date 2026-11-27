@@ -1,0 +1,167 @@
+{{define "title"}}{{.App.Name}} status · Postern{{end}}
+{{define "content"}}
+<p><a href="/admin/apps/{{.App.ID}}">← {{.App.Name}}</a></p>
+<h1>{{.App.Name}} status</h1>
+
+<div class="filters" role="group" aria-label="Time period">
+  {{range .Presets}}<a class="seg" href="?range={{.Key}}"{{if eq $.Period.Key .Key}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}
+  <details class="custom"{{if eq .Period.Key "custom"}} open{{end}}>
+    <summary class="seg"{{if eq .Period.Key "custom"}} aria-current="true"{{end}}>Custom…</summary>
+    <form method="get" class="customform">
+      <label>From<input type="datetime-local" name="from" value="{{.FromValue}}" max="{{.Max}}" required></label>
+      <label>To<input type="datetime-local" name="to" value="{{.ToValue}}" max="{{.Max}}" required></label>
+      <button>Show</button>
+    </form>
+  </details>
+</div>
+{{with .Problem}}<p class="flash err">{{.}}</p>{{end}}
+
+<div class="histgrid">
+  <section class="card cal" aria-label="Pick a day">
+    <div class="calhead">
+      {{if .Calendar.Prev}}<a href="{{.Calendar.Prev}}" aria-label="Previous month">‹</a>{{else}}<span></span>{{end}}
+      <b>{{.Calendar.Title}}</b>
+      {{if .Calendar.Next}}<a href="{{.Calendar.Next}}" aria-label="Next month">›</a>{{else}}<span></span>{{end}}
+    </div>
+    <div class="calgrid">
+      {{range .Calendar.WeekdayHead}}<span class="wd">{{.}}</span>{{end}}
+      {{range .Calendar.Weeks}}{{range .}}
+        {{if not .Num}}<span></span>
+        {{else if eq .Class "future"}}<span class="cday future"><span class="n">{{.Num}}</span></span>
+        {{else}}<a class="cday {{.Class}}{{if .Selected}} selected{{end}}" href="?day={{.Date}}" title="{{.Tip}}" aria-label="{{.Tip}}"{{if .Selected}} aria-current="date"{{end}}>
+          <span class="n">{{.Num}}</span><span class="v">{{if .Icon}}<i>{{.Icon}}</i>{{end}}{{.Label}}</span></a>{{end}}
+      {{end}}{{end}}
+    </div>
+    <p class="muted small">Click a day to see it. Colors: <i class="k good">✓</i> no outages · <i class="k warning">!</i> under 5 min · <i class="k serious">!</i> under 1 h · <i class="k critical">✕</i> 1 h or more · <i class="k none">–</i> not checked</p>
+  </section>
+
+  <section>
+    <p class="periodlabel">Showing <b>{{.Period.Label}}</b></p>
+    {{if .Sum.HasData}}
+    <div class="tiles4">
+      <div class="stat"><span class="big">{{.Uptime}}</span><span class="muted small">up</span></div>
+      <div class="stat"><span class="big">{{.Sum.Outages}}</span><span class="muted small">outage{{if ne .Sum.Outages 1}}s{{end}}{{if .Sum.Outages}}, {{.Bad}} total{{end}}</span></div>
+      <div class="stat"><span class="big">{{if .Sum.Outages}}{{.Longest}}{{else}}–{{end}}</span><span class="muted small">longest outage</span></div>
+      <div class="stat"><span class="big">{{if .Sum.AvgMs}}{{.Sum.AvgMs}} ms{{else}}–{{end}}</span><span class="muted small">typical response</span></div>
+    </div>
+    <p class="muted small">Right now: <span class="dot {{.Tile.Status.State}}"></span> {{.NowIcon}} {{.Tile.Status.Label}} · {{.Sum.Checks}} checks in this period, one every 30 seconds.</p>
+    {{else}}
+    <p class="note">No checks recorded for this period. Postern started keeping history when this feature was added, and keeps 90 days.</p>
+    {{end}}
+  </section>
+</div>
+
+<section class="card gap">
+  <h2>Timeline</h2>
+  <div class="strip" role="list" aria-label="Status over {{.Period.Label}}">
+    {{range .Strip}}<span role="listitem" class="st {{.State}}" style="flex-grow: {{.Grow}}" tabindex="0" data-tip="{{.Tip}}" aria-label="{{.Tip}}"></span>{{end}}
+  </div>
+  <div class="ticks">{{range .Ticks}}<span>{{.}}</span>{{end}}</div>
+  <div class="legend">{{range .States}}<span><i class="key {{.}}"></i>{{stateIcon .}} {{stateWord .}}</span>{{end}}</div>
+</section>
+
+<section class="card gap">
+  <h2>Response time</h2>
+  {{if .Chart.Empty}}
+    <p class="muted">No answers recorded in this period.</p>
+  {{else}}
+  <div class="chartwrap">
+    <div class="yaxis">{{range .Chart.YTicks}}<span>{{.}}</span>{{end}}</div>
+    <div class="chart" data-max="{{.Chart.Top}}" tabindex="0" aria-label="Average response time. Use the arrow keys to read values.">
+      {{.Chart.SVG}}
+      <div class="xhair" hidden></div><div class="dotm" hidden></div>
+    </div>
+  </div>
+  <div class="ticks indent">{{range .Chart.XTicks}}<span>{{.}}</span>{{end}}</div>
+  <details class="gap"><summary>Show as a table</summary>
+    <div class="tablebox"><table class="list"><thead><tr><th>Time</th><th>Average</th><th>Checks</th></tr></thead><tbody>
+      {{range .Chart.Rows}}<tr><td>{{.When}}</td><td>{{.Ms}} ms</td><td>{{.Checks}}</td></tr>{{end}}
+    </tbody></table></div>
+  </details>
+  {{end}}
+</section>
+
+<section class="card gap">
+  <h2>What happened</h2>
+  {{if .Incidents}}
+  <table class="list incidents">
+    <thead><tr><th>What</th><th>When</th><th>How long</th><th>Why</th></tr></thead>
+    <tbody>
+    {{range .Incidents}}
+      <tr{{if .Ongoing}} class="ongoing"{{end}}>
+        <td class="nowrap"><span class="ico {{if eq .Word "Down"}}down{{else}}degraded{{end}}">{{.Icon}}</span> {{.Word}}{{if .Ongoing}} <span class="chip bad">still going</span>{{end}}</td>
+        <td>{{.When}}</td><td class="nowrap">{{.Lasted}}</td><td class="small">{{.Note}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else if .Sum.HasData}}
+  <p>✓ No outages in this period.</p>
+  {{else}}
+  <p class="muted">Nothing recorded yet.</p>
+  {{end}}
+</section>
+
+<div class="tip" role="tooltip" hidden></div>
+<script>
+(function () {
+  var tip = document.querySelector('.tip');
+  function show(text, x, y) {
+    tip.textContent = ''; 
+    var parts = text.split('\n');
+    var strong = document.createElement('b'); strong.textContent = parts[0]; tip.appendChild(strong);
+    for (var i = 1; i < parts.length; i++) { var d = document.createElement('div'); d.textContent = parts[i]; tip.appendChild(d); }
+    tip.hidden = false;
+    var r = tip.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(x - r.width / 2, window.innerWidth - r.width - 8)) + 'px';
+    tip.style.top = (y - r.height - 12 + window.scrollY) + 'px';
+  }
+  function hide() { tip.hidden = true; }
+
+  // Timeline segments
+  document.querySelectorAll('.strip .st').forEach(function (el) {
+    function at() { var r = el.getBoundingClientRect(); show(el.dataset.tip, r.left + r.width / 2, r.top); }
+    el.addEventListener('pointerenter', at); el.addEventListener('focus', at);
+    el.addEventListener('pointerleave', hide); el.addEventListener('blur', hide);
+  });
+
+  // Response-time crosshair
+  var chart = document.querySelector('.chart');
+  if (!chart) return;
+  var pts = {{.Chart.Points}};
+  var line = chart.querySelector('.xhair'), dot = chart.querySelector('.dotm'), idx = -1;
+  function nearestWithValue(i) {
+    for (var d = 0; d < pts.length; d++) {
+      if (i - d >= 0 && pts[i - d][1] !== null) return i - d;
+      if (i + d < pts.length && pts[i + d][1] !== null) return i + d;
+    }
+    return -1;
+  }
+  function place(i) {
+    i = nearestWithValue(Math.max(0, Math.min(pts.length - 1, i)));
+    if (i < 0) return;
+    idx = i;
+    var r = chart.getBoundingClientRect();
+    var max = +chart.dataset.max;
+    var x = r.width * i / Math.max(1, pts.length - 1), y = r.height - r.height * pts[i][1] / max;
+    line.hidden = dot.hidden = false;
+    line.style.left = x + 'px'; dot.style.left = x + 'px'; dot.style.top = Math.max(1, y) + 'px';
+    show(pts[i][1] + ' ms\n' + pts[i][0], r.left + x, r.top + Math.max(1, y));
+  }
+  chart.addEventListener('pointermove', function (e) {
+    var r = chart.getBoundingClientRect();
+    place(Math.round((e.clientX - r.left) / r.width * (pts.length - 1)));
+  });
+  chart.addEventListener('pointerleave', function () { line.hidden = dot.hidden = true; hide(); });
+  chart.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      var step = e.key === 'ArrowRight' ? 1 : -1, i = idx < 0 ? pts.length - 1 : idx + step;
+      while (i >= 0 && i < pts.length && pts[i][1] === null) i += step;
+      place(i);
+    }
+  });
+  chart.addEventListener('blur', function () { line.hidden = dot.hidden = true; hide(); });
+})();
+</script>
+{{end}}

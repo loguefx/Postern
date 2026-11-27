@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Postern</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16324a"/>
+      <stop offset="1" stop-color="#0b1824"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2fb8a8"/>
+      <stop offset="1" stop-color="#1a7f86"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.62" r="0.55">
+      <stop offset="0" stop-color="#ffd27a"/>
+      <stop offset="0.6" stop-color="#f5a623"/>
+      <stop offset="1" stop-color="#c46d0c"/>
+    </radialGradient>
+    <clipPath id="wall"><path d="M128 30 L206 58 V122 C206 170 174 206 128 226 C82 206 50 170 50 122 V58 Z"/></clipPath>
+  </defs>
+
+  <!-- tile -->
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#bg)"/>
+
+  <!-- shield = the wall / firewall -->
+  <path d="M128 30 L206 58 V122 C206 170 174 206 128 226 C82 206 50 170 50 122 V58 Z"
+        fill="url(#shield)"/>
+
+  <!-- masonry courses on the wall -->
+  <g stroke="#0f4f58" stroke-width="4" stroke-linecap="round" opacity="0.55" fill="none">
+    <path d="M58 84 H198"/>
+    <path d="M56 116 H200"/>
+    <path d="M62 148 H194"/>
+    <path d="M78 180 H178"/>
+    <path d="M100 58 V84 M156 58 V84"/>
+    <path d="M78 84 V116 M178 84 V116"/>
+    <path d="M70 116 V148 M186 116 V148"/>
+  </g>
+
+  <!-- the postern: a small arched door, lit from within -->
+  <g clip-path="url(#wall)">
+  <path d="M98 230 V138 C98 118 111 104 128 104 C145 104 158 118 158 138 V230 Z"
+        fill="#0b1824"/>
+  <path d="M106 230 V140 C106 124 116 112 128 112 C140 112 150 124 150 140 V230 Z"
+        fill="url(#glow)"/>
+  </g>
+
+  <!-- keyhole = identity -->
+  <circle cx="128" cy="150" r="11" fill="#0b1824"/>
+  <path d="M121 156 L135 156 L139 184 L117 184 Z" fill="#0b1824"/>
+</svg>

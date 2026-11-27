@@ -1,0 +1,59 @@
+{{define "title"}}Network · Postern{{end}}
+{{define "content"}}
+<h1>Devices</h1>
+<p class="muted">Everything Postern has seen on your network ({{.LAN}}){{if .Scanning}}, checked every 5 minutes{{end}}. Sort devices into categories to decide what they may do. Give a device an owner, or sign in to Postern from it, so Postern knows whose it is.</p>
+<div class="grid3">
+  <section class="card">
+    <h2>Categories</h2>
+    {{range .Categories}}
+    <form class="catrow" method="post" action="/admin/categories/{{.Category.ID}}">
+      <input name="name" value="{{.Category.Name}}" maxlength="30" aria-label="Category name">
+      <select name="policy" aria-label="What devices in {{.Category.Name}} may do">{{$p := .Category.Policy}}{{range $.Policies}}<option value="{{.}}"{{if eq . $p}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+      <div class="catactions"><span class="muted small">{{.Count}} device{{if ne .Count 1}}s{{end}}</span>
+        <button class="small">Save</button>
+        <button class="small link" formaction="/admin/categories/{{.Category.ID}}/delete">Delete</button></div>
+    </form>
+    {{else}}
+    <p class="muted small">No categories yet. Try "Servers", "Smart home" or "Guests".</p>
+    {{end}}
+  </section>
+  <section class="card">
+    <h2>New category</h2>
+    <form method="post" action="/admin/categories">
+      <label>Name<input name="name" required maxlength="30" placeholder="Smart home"></label>
+      <label>Devices in it may use<select name="policy">{{range .Policies}}<option value="{{.}}">{{.Label}}</option>{{end}}</select></label>
+      <button class="primary">Create category</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>New devices</h2>
+    <form method="post" action="/admin/network/unknown">
+      <label>{{.Uncategorized}} device{{if ne .Uncategorized 1}}s have{{else}} has{{end}} no category. They may use
+        <select name="policy">{{range .Policies}}<option value="{{.}}"{{if eq . $.Unknown}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <button>Save</button>
+    </form>
+    <p class="muted small">"Internet only" works as a quarantine: new devices can get online but can't touch anything at home until you approve them.</p>
+  </section>
+</div>
+
+<h2 class="gap">All devices</h2>
+<div class="scroll">
+<table class="list">
+  <thead><tr><th>Device</th><th>Category</th><th>Whose</th><th>Last seen</th></tr></thead>
+  <tbody>
+  {{range .Devices}}
+    <tr>
+      <td><a href="/admin/devices/{{.Device.MAC}}"><b>{{.Device.Label}}</b></a>
+        <div class="muted small">{{if ne .Device.Label .Device.IP}}{{.Device.IP}}{{end}}{{if eq .Device.IP $.Self}} · this computer{{end}}</div></td>
+      <td>{{if .Category}}<span class="chip">{{.Category}}</span>{{else}}<span class="chip warn">New</span>{{end}}
+        <div class="muted small">{{.Policy.Label}}</div></td>
+      <td>{{if .Owner}}{{.Owner}}{{else if .SignedIn}}{{.SignedIn}} <span class="muted small">(signed in)</span>{{else}}<span class="muted">Unknown</span>{{end}}</td>
+      <td class="small nowrap">{{ago .Device.LastSeen}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="4" class="muted">No devices found yet. The first scan takes about a minute.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

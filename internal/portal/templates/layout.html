@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{block "title" .}}Postern{{end}}</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/"><img src="/static/icon.svg" alt=""><span>Postern</span></a>
+    {{with .Me}}
+    <nav>
+      <a href="/"{{if eq $.Section "home"}} aria-current="page"{{end}}>Home</a>
+      {{if .IsAdmin}}
+      <a href="/admin/people"{{if eq $.Section "people"}} aria-current="page"{{end}}>People</a>
+      <a href="/admin/apps"{{if eq $.Section "apps"}} aria-current="page"{{end}}>Apps</a>
+      <a href="/admin/network"{{if eq $.Section "network"}} aria-current="page"{{end}}>Network</a>
+      {{end}}
+    </nav>
+    <div class="me">
+      <span>{{.Name}}</span>
+      <form method="post" action="/logout"><button class="link">Sign out</button></form>
+    </div>
+    {{end}}
+  </header>
+  {{if eq .Section "people"}}
+  <nav class="sub wrap" aria-label="People">
+    <a href="/admin/people"{{if eq .Path "/admin/people"}} aria-current="page"{{end}}>People</a>
+    <a href="/admin/groups"{{if eq .Path "/admin/groups"}} aria-current="page"{{end}}>Groups</a>
+    <a href="/admin/invites"{{if eq .Path "/admin/invites"}} aria-current="page"{{end}}>Invites</a>
+    <span class="hint">Who has an account, and which apps they can use</span>
+  </nav>
+  {{else if eq .Section "network"}}
+  <nav class="sub wrap" aria-label="Network">
+    <a href="/admin/network"{{if eq .Path "/admin/network"}} aria-current="page"{{end}}>Devices</a>
+    <a href="/admin/firewall"{{if eq .Path "/admin/firewall"}} aria-current="page"{{end}}>Firewall</a>
+    <span class="hint">What's on your network, and what it may reach</span>
+  </nav>
+  {{end}}
+  <main class="wrap">
+    {{with .Flash}}<p class="flash ok" role="status">{{.}}</p>{{end}}
+    {{with .Error}}<p class="flash err" role="alert">{{.}}</p>{{end}}
+    {{template "content" .}}
+  </main>
+  <script>
+    // Copy buttons: <button data-copy="element-id">
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-copy]'); if (!b) return;
+      var text = document.getElementById(b.dataset.copy).textContent, label = b.textContent;
+      var ok = function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = label; }, 1200); };
+      if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(ok); return; }
+      var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+      ta.select(); try { document.execCommand('copy'); ok(); } catch (err) {} ta.remove();
+    });
+    // Confirm dangerous forms: <form data-confirm="...">
+    document.addEventListener('submit', function (e) {
+      var m = e.target.dataset.confirm; if (m && !confirm(m)) e.preventDefault();
+    });
+  </script>
+</body>
+</html>

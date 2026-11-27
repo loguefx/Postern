@@ -1,0 +1,57 @@
+{{define "title"}}Apps · Postern{{end}}
+{{define "content"}}
+<div class="cols">
+  <section>
+    <h1>Apps</h1>
+    <p class="muted">The apps you host. Postern shows them on people's Home page, checks they're up, and can let people sign in to them with their Postern account.</p>
+    <table class="list">
+      <thead><tr><th>App</th><th>Status</th><th>Sign in with Postern</th></tr></thead>
+      <tbody>
+      {{range .Apps}}
+        <tr>
+          <td><a href="/admin/apps/{{.App.ID}}"><b>{{.App.Name}}</b></a>
+            <div class="muted small">{{.App.URL}}</div>
+            <div class="small">{{range .Groups}}<span class="chip">{{.}}</span>{{else}}<span class="muted">Admins only</span>{{end}}</div></td>
+          <td class="statuscell"><span class="dot {{.Tile.Status.State}}"></span> {{.Tile.Status.Label}}
+            {{if .Day.HasData}}<div class="strip mini">{{range .Day.Strip}}<span class="st {{.State}}" style="flex-grow: {{.Grow}}" title="{{.Tip}}"></span>{{end}}</div>
+            <div class="muted small">{{.Day.Uptime}} up in 24 h · <a href="/admin/apps/{{.App.ID}}/history">History</a></div>{{end}}</td>
+          <td>{{if .Usage.Seen}}<span class="chip ok">Working</span><div class="muted small">last sign-in {{ago .Usage.Client.LastSeen}}{{if .Usage.Client.Fail}} · <span class="bad">{{.Usage.Client.Fail}} failed</span>{{end}}</div>
+            {{else if .App.ServiceLogin}}<a class="chip warn" href="/admin/apps/{{.App.ID}}">Waiting for {{.App.Name}}</a><div class="muted small">Finish the steps on its page</div>
+            {{else}}<a href="/admin/apps/{{.App.ID}}">Set up</a>{{end}}</td>
+        </tr>
+      {{else}}
+        <tr><td colspan="3" class="muted">No apps yet. Add the first one →</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+
+    {{if .Others}}
+    <h2 class="gap">Other apps using Postern sign-in</h2>
+    <p class="muted small">Something at these addresses signs people in through Postern, but it isn't in your list yet.</p>
+    <table class="list">
+      <thead><tr><th>From</th><th>Uses the login</th><th>Last seen</th></tr></thead>
+      <tbody>
+      {{range .Others}}
+        <tr><td><b>{{.Label}}</b><div class="muted small">{{.Client.IP}}</div></td>
+          <td>{{with .Client.BindDN}}<code>{{.}}</code>{{else}}<span class="muted">none</span>{{end}}</td>
+          <td>{{ago .Client.LastSeen}}<div class="muted small">{{.Client.OK}} ok{{if .Client.Fail}}, {{.Client.Fail}} failed{{end}}</div></td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{end}}
+  </section>
+  <section class="card">
+    <h2>Add an app</h2>
+    <form method="post" action="/admin/apps">
+      <label>Name<input name="name" required maxlength="40" placeholder="Jellyfin"></label>
+      <label>Address<input name="url" required placeholder="http://192.168.0.50:8096">
+        <small class="muted">The address you open it at. Postern checks it here too.</small></label>
+      <fieldset><legend>Who can use it</legend>
+        {{range .Groups}}{{if ne .ID $.AdminsID}}<label class="check"><input type="checkbox" name="group" value="{{.ID}}"> {{.DisplayName}}</label>{{end}}{{end}}
+        <small class="muted">Admins can always use every app.</small>
+      </fieldset>
+      <button class="primary">Add app</button>
+    </form>
+  </section>
+</div>
+{{end}}

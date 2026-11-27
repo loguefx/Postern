@@ -1,0 +1,44 @@
+{{define "title"}}Firewall · Postern{{end}}
+{{define "content"}}
+<h1>Firewall</h1>
+{{if .Enforce}}
+  <p class="flash {{if .Last.Err}}err{{else}}ok{{end}}"><b>Enforcing.</b>
+  {{if .Last.Err}}Last apply failed: {{.Last.Err}}{{else if not .Last.At.IsZero}}Rules last applied {{ago .Last.At}}.{{else}}Applying shortly…{{end}}</p>
+{{else}}
+  <p class="flash preview"><b>Preview mode.</b> These are the rules Postern would enforce. Nothing is blocked yet. Enforcement turns on when Postern runs on the box that routes your network (set <code>firewall.enforce: true</code> there).</p>
+{{end}}
+{{range .Plan.Notes}}<p class="note small">{{.}}</p>{{end}}
+
+<h2 class="gap">Who can reach what</h2>
+{{if and .Plan.Access .Plan.Targets}}
+<div class="scroll">
+<table class="matrix">
+  <thead><tr><th>Device</th>{{range .Plan.Targets}}<th>{{.App.Name}}</th>{{end}}</tr></thead>
+  <tbody>
+  {{range .Plan.Access}}
+    <tr>
+      <th><a href="/admin/devices/{{.Device.MAC}}">{{.Device.Label}}</a>
+        <div class="muted small">{{if .User}}{{.User}}{{else}}unknown person{{end}} · {{.Policy.Label}}</div></th>
+      {{range .Apps}}
+      <td><details><summary class="{{if .Allowed}}yes{{else}}no{{end}}">{{if .Allowed}}✓<span class="sr"> allowed</span>{{else}}✕<span class="sr"> blocked</span>{{end}}</summary><span class="small">{{.Reason}}</span></details></td>
+      {{end}}
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+<p class="muted small">Click a ✓ or ✕ to see why.</p>
+{{else}}
+<p class="muted">Add some <a href="/admin/apps">apps</a> and let Postern find your <a href="/admin/network">devices</a> to see this.</p>
+{{end}}
+
+<h2 class="gap">Rules</h2>
+<ol class="rules">
+  {{range .Plan.Rules}}<li>{{.Explain}}<details><summary class="small muted">nftables</summary><code>{{.Nft}}</code></details></li>{{end}}
+</ol>
+<details class="gap">
+  <summary>Full nftables ruleset</summary>
+  <div class="copyrow"><button type="button" class="small" data-copy="ruleset">Copy</button></div>
+  <pre class="ruleset" id="ruleset">{{.Plan.Ruleset}}</pre>
+</details>
+{{end}}

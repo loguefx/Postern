@@ -1,0 +1,14 @@
+{{define "content"}}
+<h1>Hi {{.Me.Name}}</h1>
+<div class="tiles">
+  {{range .Tiles}}
+  <a class="tile" href="{{.URL}}">
+    <span class="dot {{.Status.State}}" title="{{.Status.Label}}"></span>
+    <div class="glyph">{{.Initial}}</div><div>{{.Name}}</div>
+    <div class="muted small">{{.Status.Label}}</div>
+  </a>
+  {{else}}
+  <p class="empty">{{if .Me.IsAdmin}}No apps yet. <a href="/admin/apps">Add the apps you host</a>.{{else}}No apps are shared with you yet.{{end}}</p>
+  {{end}}
+</div>
+{{end}}

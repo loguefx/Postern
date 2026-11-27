@@ -1,0 +1,33 @@
+{{define "title"}}{{.Person.DisplayName}} · Postern{{end}}
+{{define "content"}}
+<p><a href="/admin/people">← People</a></p>
+<h1>{{.Person.DisplayName}}</h1>
+<p class="muted">{{.Person.ID}}{{with .Person.Email}} · {{.}}{{end}}{{if .Person.Owner}} · <span class="chip owner">Recovery account</span>{{end}}</p>
+<div class="cols">
+  <section class="card">
+    <h2>Groups</h2>
+    <p class="muted small">Groups decide which apps they see and can reach.</p>
+    <form method="post" action="/admin/people/{{.Person.ID}}/groups">
+      {{range .Groups}}<label class="check"><input type="checkbox" name="group" value="{{.ID}}"{{if .Member}} checked{{end}}> {{.Name}}</label>
+      {{else}}<p class="muted">No groups yet. <a href="/admin/groups">Create one</a>.</p>{{end}}
+      {{if .Groups}}<button class="primary">Save groups</button>{{end}}
+    </form>
+    <p class="small">Can use: {{range .Apps}}<span class="chip">{{.}}</span>{{else}}<span class="muted">no apps yet</span>{{end}}</p>
+    <p class="small">Devices: {{range .Devices}}<a class="chip" href="/admin/devices/{{.MAC}}">{{.Label}}</a>{{else}}<span class="muted">none assigned</span>{{end}}</p>
+  </section>
+  <section class="card">
+    <h2>Password</h2>
+    <form method="post" action="/admin/people/{{.Person.ID}}/password">
+      <label>New password<input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+      <button>Set password</button>
+    </form>
+    {{if .CanDelete}}
+    <h2>Remove</h2>
+    <form method="post" action="/admin/people/{{.Person.ID}}/delete" data-confirm="Remove {{.Person.DisplayName}}? They lose access to every app.">
+      <button class="danger">Remove {{.Person.DisplayName}}</button>
+    </form>
+    {{end}}
+    {{with .Note}}<p class="muted small">{{.}}</p>{{end}}
+  </section>
+</div>
+{{end}}

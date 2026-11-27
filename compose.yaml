@@ -1,0 +1,41 @@
+# Postern + its embedded LLDAP.
+# Postern uses the host's network so it can see devices on your LAN and serve
+# the LDAP port your apps use. LLDAP is only reachable from this machine.
+services:
+  lldap:
+    image: lldap/lldap:stable
+    restart: unless-stopped
+    environment:
+      LLDAP_LDAP_BASE_DN: "dc=home,dc=lan"
+      LLDAP_LDAP_USER_PASS_FILE: /run/secrets/lldap_admin
+      LLDAP_JWT_SECRET_FILE: /run/secrets/lldap_jwt
+      LLDAP_KEY_SEED_FILE: /run/secrets/lldap_key_seed
+    secrets: [lldap_admin, lldap_jwt, lldap_key_seed]
+    volumes:
+      - lldap-data:/data
+    ports:
+      - "127.0.0.1:3891:3890"     # LDAP, for Postern only (apps use Postern's :3890)
+      - "127.0.0.1:17170:17170"   # LLDAP API + its raw admin UI (advanced)
+
+  postern:
+    build: .
+    restart: unless-stopped
+    depends_on: [lldap]
+    network_mode: host            # serves :8088 (portal) and :3890 (LDAP for apps)
+    secrets: [lldap_admin]
+    volumes:
+      - ./postern.yaml:/etc/postern/postern.yaml:ro
+      - postern-data:/data
+      - /etc/localtime:/etc/localtime:ro   # show times in your time zone
+    command: ["-config", "/etc/postern/postern.yaml"]
+    # Gateway mode only (Postern on the box that routes your network):
+    # cap_add: [NET_ADMIN]
+
+secrets:
+  lldap_admin:    { file: ./secrets/lldap_admin }
+  lldap_jwt:      { file: ./secrets/lldap_jwt }
+  lldap_key_seed: { file: ./secrets/lldap_key_seed }
+
+volumes:
+  lldap-data:
+  postern-data:

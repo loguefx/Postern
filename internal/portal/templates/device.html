@@ -1,0 +1,36 @@
+{{define "title"}}{{.Device.Label}} · Postern{{end}}
+{{define "content"}}
+<p><a href="/admin/network">← Devices</a></p>
+<h1>{{.Device.Label}}</h1>
+<p class="muted">{{.Device.IP}} · {{.Device.MAC}}{{with .Device.Hostname}} · {{.}}{{end}} · first seen {{when .Device.FirstSeen}}, last seen {{ago .Device.LastSeen}}</p>
+<div class="cols">
+  <section class="card">
+    <h2>What it can reach</h2>
+    <p><b>{{.Policy.Label}}</b>{{with .Access}}{{if .User}} · used by <b>{{.User}}</b> <span class="muted small">({{.UserSource}})</span>{{end}}{{end}}</p>
+    {{with .Access}}
+    <table class="list">
+      <tbody>
+      {{range .Apps}}
+        <tr><td><b>{{.Name}}</b></td><td>{{if .Allowed}}<span class="chip ok">Allowed</span>{{else}}<span class="chip bad">Blocked</span>{{end}}</td>
+          <td class="small">{{.Reason}}</td></tr>
+      {{else}}
+        <tr><td class="muted">No apps added yet.</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{end}}
+  </section>
+  <section class="card">
+    <h2>Settings</h2>
+    <form method="post" action="/admin/devices/{{.Device.MAC}}">
+      <label>Name<input name="name" maxlength="40" value="{{.Device.Name}}" placeholder="{{.Device.Label}}"></label>
+      <label>Category<select name="category"><option value="">No category</option>{{$c := .Device.Category}}{{range .Categories}}<option value="{{.ID}}"{{if eq .ID $c}} selected{{end}}>{{.Name}} ({{.Policy.Label}})</option>{{end}}</select></label>
+      <label>Owner<select name="owner"><option value="">Nobody / shared</option>{{$o := .Device.Owner}}{{range .People}}<option value="{{.ID}}"{{if eq .ID $o}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+        <small class="muted">The owner's groups decide which apps this device can reach.</small></label>
+      <button class="primary">Save</button>
+    </form>
+    <form method="post" action="/admin/devices/{{.Device.MAC}}/forget" data-confirm="Forget this device?">
+      <button class="small link">Forget this device</button></form>
+  </section>
+</div>
+{{end}}

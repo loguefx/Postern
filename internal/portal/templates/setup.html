@@ -1,0 +1,15 @@
+{{define "title"}}Welcome · Postern{{end}}
+{{define "content"}}
+<form class="card narrow" method="post" action="/setup">
+  <img class="hero" src="/static/icon.svg" alt="">
+  <h1>Welcome to Postern</h1>
+  <p>Create your account. You'll be the first admin, and you can add everyone else afterwards.</p>
+  <label>Username<input name="username" required pattern="[a-z0-9][a-z0-9._\-]{1,31}" autocapitalize="none" autocomplete="username" autofocus value="{{.Form.username}}">
+    <small class="muted">Lowercase letters, numbers, dot, dash, underscore</small></label>
+  <label>Your name<input name="display" autocomplete="name" value="{{.Form.display}}"></label>
+  <label>Email <span class="muted">(optional)</span><input name="email" type="email" autocomplete="email" value="{{.Form.email}}"></label>
+  <label>Password<input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+  <label>Password again<input name="confirm" type="password" minlength="8" required autocomplete="new-password"></label>
+  <button class="primary">Create my account</button>
+</form>
+{{end}}
