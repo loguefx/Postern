@@ -14,10 +14,36 @@
 .glyph.small { width: 40px; height: 40px; border-radius: var(--r); font-size: 1.1rem; flex: none; }
 
 /* repo list */
-.repolist { display: grid; gap: 10px; }
-a.reporow { display: flex; gap: 14px; align-items: center; padding: 14px 16px; background: var(--card); border: 1px solid var(--line);
-  border-radius: var(--r-lg); color: inherit; text-decoration: none; }
-a.reporow:hover { border-color: var(--teal-2); }
+.codehead { align-items: flex-start; }
+.headactions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.gitmenu .menu { width: min(340px, calc(100vw - 32px)); padding: 14px; display: grid; gap: 8px; }
+.repocard { overflow: hidden; }
+.repotools { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.repotools input { flex: 1; max-width: 360px; }
+.repolist { display: grid; }
+a.reporow { display: flex; gap: 14px; align-items: center; padding: 14px 16px; color: inherit; text-decoration: none;
+  border-top: 1px solid var(--line); transition: background .12s; }
+a.reporow:first-child { border-top: 0; }
+a.reporow:hover, a.reporow:focus-visible { background: var(--bg); }
+a.reporow[hidden] { display: none; }
+.reponame { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.reponame b { font-size: 1rem; }
+.reponame .chip { font-size: .74rem; padding: 1px 8px; }
+.chip.quiet { color: var(--muted); background: transparent; border: 1px dashed var(--line-strong); }
+.chev { color: var(--muted); font-size: 1.4rem; line-height: 1; }
+.repocard .empty { margin: 0; padding: 18px 16px; }
+.emptycard { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 40px 20px; }
+.emptycard h2 { margin: 8px 0 0; } .emptycard p { margin: 0 0 10px; }
+@media (max-width: 600px) { a.reporow .nowrap { display: none; } }
+
+/* pop-up forms */
+dialog.modal { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 20px; color: var(--text); border: 1px solid var(--line);
+  box-shadow: var(--shadow-pop); }
+dialog.modal::backdrop { background: rgb(0 0 0 / .45); }
+dialog.modal form { display: grid; gap: 14px; }
+.modalhead { display: flex; align-items: center; justify-content: space-between; }
+.modalhead h2 { margin: 0; }
+dialog.modal .actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* repo header */
 .repohead { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px; }
