@@ -21,7 +21,8 @@
     <h2>Commit changes</h2>
     <label>Commit message<input name="message" value="{{.Message}}" placeholder="{{if .New}}Add a new file{{else}}Describe what you changed{{end}}" maxlength="500"></label>
     <label>Branch<input name="branch" value="{{.Branch}}" spellcheck="false" autocomplete="off">
-      <small class="muted">Keep {{$r.Ref}} to commit straight to it, or type a new name to start a branch.</small></label>
+      {{if .Protected}}<small class="muted"><b>{{$r.Ref}} is protected</b>, so this goes on a new branch. Open a pull request from it afterwards.</small>
+      {{else}}<small class="muted">Keep {{$r.Ref}} to commit straight to it, or type a new name to start a branch.</small>{{end}}</label>
     <div class="actions">
       <button class="primary">Commit changes</button>
       <a class="button" href="{{if .New}}/code/{{$r.Repo.Name}}{{$r.Q}}{{else}}{{$r.Link "blob" .Orig}}{{end}}">Cancel</a>

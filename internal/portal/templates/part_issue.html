@@ -16,7 +16,24 @@
     </div>
   </article>
   {{range $i.Events}}
-    {{if eq .Kind "comment"}}
+    {{if eq .Kind "line_comment"}}
+    <article class="comment" id="c{{.ID}}">
+      <div class="avatar" aria-hidden="true">{{initial .AuthorName}}</div>
+      <div class="cbody">
+        <header><b>{{.AuthorName}}</b> <span class="muted">commented on <a href="/code/{{$r.Repo.Name}}/pulls/{{$i.Number}}?tab=files#c{{.ID}}"><code>{{.Path}}</code> line {{.Line}}</a> {{ago .T}}</span></header>
+        {{with .Code}}<pre class="lcode">{{.}}</pre>{{end}}
+        <div class="md">{{$r.MD .Body}}</div>
+      </div>
+    </article>
+    {{else if eq .Kind "review"}}
+    <article class="comment review {{.State}}">
+      <div class="avatar rvav {{.State}}" aria-hidden="true">{{if eq .State "approved"}}✓{{else if eq .State "changes_requested"}}✕{{else}}{{initial .AuthorName}}{{end}}</div>
+      <div class="cbody">
+        <header><b>{{.AuthorName}}</b> <span class="muted">{{if eq .State "approved"}}approved these changes{{else if eq .State "changes_requested"}}requested changes{{else}}reviewed{{end}} {{ago .T}}</span></header>
+        {{with .Body}}<div class="md">{{$r.MD .}}</div>{{end}}
+      </div>
+    </article>
+    {{else if eq .Kind "comment"}}
     <article class="comment">
       <div class="avatar" aria-hidden="true">{{initial .AuthorName}}</div>
       <div class="cbody">

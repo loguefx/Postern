@@ -19,7 +19,16 @@ type Config struct {
 	Firewall  Firewall  `yaml:"firewall"`
 	DNS       DNS       `yaml:"dns"`
 	Actions   Actions   `yaml:"actions"`
+	SSH       SSH       `yaml:"ssh"`
 }
+
+// SSH serves git clone and push over SSH, signed in with keys people add on their Account page.
+type SSH struct {
+	Enabled *bool  `yaml:"enabled"` // default true
+	Listen  string `yaml:"listen"`  // default ":2222"
+}
+
+func (s SSH) On() bool { return s.Enabled == nil || *s.Enabled }
 
 // Actions runs the CI workflows in .github/workflows of hosted repositories.
 type Actions struct {
@@ -91,6 +100,9 @@ func Load(path string) (*Config, error) {
 	}
 	if c.Directory.AdminUser == "" {
 		c.Directory.AdminUser = "admin"
+	}
+	if c.SSH.Listen == "" {
+		c.SSH.Listen = ":2222"
 	}
 	if c.DNS.Listen == "" {
 		c.DNS.Listen = ":53"

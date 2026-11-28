@@ -7,6 +7,7 @@
   </div>
   <div class="headactions">
     <a class="button" href="/admin/traffic/live"><span class="pulse" aria-hidden="true"></span> Live</a>
+    <a class="button" href="/admin/traffic/settings">Settings</a>
     <a class="button" href="/admin/traffic/setup">Setup</a>
   </div>
 </div>
@@ -29,7 +30,7 @@
   <div class="stat"><span class="muted small">Lookups</span><span class="big">{{num .Sum.Total}}</span></div>
   <div class="stat"><span class="muted small">Blocked</span><span class="big">{{num .Sum.Blocked}}</span><span class="muted small">{{pct .Sum.Blocked .Sum.Total}} of lookups</span></div>
   <div class="stat"><span class="muted small">Devices</span><span class="big">{{len .Sum.Clients}}</span></div>
-  <div class="stat"><span class="muted small">Sites</span><span class="big">{{len .Sum.Sites}}{{if ge (len .Sum.Sites) 50}}+{{end}}</span></div>
+  <div class="stat"><span class="muted small">{{if .Bandwidth}}Data used{{else}}Sites{{end}}</span><span class="big">{{if .Bandwidth}}{{.DataTotal}}{{else}}{{len .Sum.Sites}}{{if ge (len .Sum.Sites) 50}}+{{end}}{{end}}</span>{{if .Bandwidth}}<span class="muted small">through the gateway</span>{{end}}</div>
 </div>
 
 {{template "lookupchart" .}}
@@ -38,7 +39,7 @@
   <section class="card">
     <h2>Devices</h2>
     <table class="list">
-      <thead><tr><th>Device</th><th class="qty">Lookups</th><th>Looks up most</th></tr></thead>
+      <thead><tr><th>Device</th><th class="qty">Lookups</th>{{if .Bandwidth}}<th class="qty">Data</th>{{end}}<th>Looks up most</th></tr></thead>
       <tbody>
       {{range .Clients}}
         <tr>
@@ -46,6 +47,7 @@
             <div class="muted small">{{with .Who.Owner}}{{.}} · {{end}}{{if ne .Who.Label .IP}}{{.IP}} · {{end}}last {{ago .Last}}</div>
             {{if not .Who.Known}}<div class="small"><a href="/admin/network">Name this device</a></div>{{end}}</td>
           <td class="qty">{{num .Total}}{{if .Blocked}}<div class="bad small">{{num .Blocked}} blocked</div>{{end}}</td>
+          {{if $.Bandwidth}}<td class="qty small">{{with .Data}}↓ {{.Down}}<div class="muted">↑ {{.Up}}</div>{{else}}<span class="muted">–</span>{{end}}</td>{{end}}
           <td class="small">{{.TopSite}}</td>
         </tr>
       {{end}}
@@ -78,18 +80,19 @@
     {{with .RecentBlocked}}
     <h3 class="gap">Recently blocked</h3>
     <table class="list small">
-      {{range .}}<tr><td class="nowrap">{{ago .T}}</td><td><b>{{(call $.Names .Client).Label}}</b> tried <span class="site">{{.Name}}</span></td></tr>{{end}}
+      {{range .}}<tr><td class="nowrap">{{ago .T}}</td><td><b>{{(call $.Names .Client).Label}}</b> tried <span class="site">{{.Name}}</span>{{with .BlockedBy}}<div class="muted">by {{.}}</div>{{end}}</td>
+        <td class="actions"><form method="post" action="/admin/traffic/allow"><input type="hidden" name="domain" value="{{.Name}}"><input type="hidden" name="back" value="/admin/traffic"><button class="link small" title="Never block this site">Allow</button></form></td></tr>{{end}}
     </table>
     {{end}}
   </section>
   <section class="card">
-    <h2>Where lookups go</h2>
-    <p class="muted small">Postern asks these servers for the answers, in order. The defaults are Cloudflare (1.1.1.1) and Quad9 (9.9.9.9). You can use your router or ISP instead.</p>
-    <form method="post" action="/admin/traffic/upstreams">
-      <label><span class="sr">Upstream DNS servers</span>
-        <textarea name="upstreams" rows="3" class="mono" spellcheck="false">{{.Upstreams}}</textarea></label>
-      <button>Save</button>
-    </form>
+    <h2>Protection</h2>
+    <ul class="checklist">
+      <li class="{{if .ListsOn}}yes{{else}}no{{end}}">{{if .ListsOn}}Blocking with {{.ListsOn}} list{{if ne .ListsOn 1}}s{{end}} ({{num .ListSites}} sites){{else}}No block lists on{{end}}</li>
+      <li class="{{if .Encrypted}}yes{{else}}no{{end}}">{{if .Encrypted}}Lookups leave the house encrypted{{else}}Lookups aren't encrypted, so your internet provider can see them{{end}}</li>
+      <li class="yes">{{with .Cache}}{{if add (int .Hits) (int .Misses)}}{{pct (int .Hits) (add (int .Hits) (int .Misses))}} answered from memory{{else}}Remembers answers for speed{{end}}{{end}}</li>
+    </ul>
+    <p><a class="button small" href="/admin/traffic/settings">Block lists, names and encryption →</a></p>
     <p class="muted small gap">{{if .Status.Listening}}<span class="dot up"></span> Answering on {{.Status.Addr}} since {{when .Status.Since}}.{{else}}<span class="dot down"></span> Not answering.{{end}}
       History is kept for {{.KeepDays}} days and only admins can see it.</p>
   </section>

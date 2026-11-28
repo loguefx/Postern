@@ -20,9 +20,11 @@ import (
 	"postern/internal/health"
 	"postern/internal/history"
 	"postern/internal/invite"
+	"postern/internal/keys"
 	"postern/internal/ldapproxy"
 	"postern/internal/portal"
 	"postern/internal/repos"
+	"postern/internal/sshgit"
 	"postern/internal/store"
 )
 
@@ -124,8 +126,18 @@ func main() {
 	if err != nil {
 		log.Fatalf("dns: %v", err)
 	}
-	dnsSrv := &dns.Server{Listen: cfg.DNS.Listen, OnQuery: dnsAct.Record}
-	dnsSrv.SetRules(st.View().DNS.Upstreams, st.View().DNS.Blocked)
+	dnsLists, err := dns.OpenLists(filepath.Join(cfg.Server.DataDir, "dns", "lists"))
+	if err != nil {
+		log.Fatalf("dns: %v", err)
+	}
+	var onQuery func(dns.Query) // set once the portal exists
+	dnsSrv := &dns.Server{Listen: cfg.DNS.Listen, OnQuery: func(q dns.Query) {
+		dnsAct.Record(q)
+		if onQuery != nil {
+			onQuery(q)
+		}
+	}}
+	dnsSrv.SetRules(st.View().DNS.Upstreams, st.View().DNS.Blocked) // the full rules follow once the portal starts
 	if cfg.DNS.On() {
 		go func() {
 			if err := dnsSrv.ListenAndServe(ctx); err != nil {
@@ -142,6 +154,21 @@ func main() {
 		}()
 	}
 
+	code.EnsureHooks(ctx) // branch protection for repositories made before it existed
+	gitKeys, err := keys.Open(filepath.Join(cfg.Server.DataDir, "keys.json"))
+	if err != nil {
+		log.Fatalf("keys: %v", err)
+	}
+	var sshSrv *sshgit.Server
+	if cfg.SSH.On() && code.Available() {
+		sshSrv = &sshgit.Server{Listen: cfg.SSH.Listen, HostKey: filepath.Join(cfg.Server.DataDir, "ssh_host_ed25519"), Keys: gitKeys, Repos: code}
+	}
+
+	usage, err := firewall.OpenUsage(filepath.Join(cfg.Server.DataDir, "bandwidth"), 90*24*time.Hour)
+	if err != nil {
+		log.Fatalf("bandwidth: %v", err)
+	}
+
 	runner := actions.New(code, cfg.Actions.Executor)
 	if p := runner.Problem(); p != "" {
 		log.Printf("actions: %s", p)
@@ -153,12 +180,27 @@ func main() {
 	srv, err := portal.New(cfg, portal.Deps{
 		Dir: dir, Pw: pw, Sessions: auth.New(key, 7*24*time.Hour), Invites: invites, Store: st,
 		Health: checker, History: hist, Activity: activity, Identities: firewall.NewIdentities(),
-		Repos: code, Actions: runner, DNS: dnsSrv, DNSActivity: dnsAct, LAN: lan, Self: self,
+		Repos: code, Actions: runner, Keys: gitKeys, SSH: sshSrv, DNS: dnsSrv, DNSLists: dnsLists, Usage: usage, DNSActivity: dnsAct, LAN: lan, Self: self,
 	})
 	if err != nil {
 		log.Fatalf("portal: %v", err)
 	}
+	onQuery = srv.DNSQuery
+	firewall.OnNewDevice = srv.NewDevice
+	go srv.RunDNSRules(ctx)
 	go srv.RunEnforcer(ctx)
+	go srv.RunMirrors(ctx)
+	if sshSrv != nil {
+		sshSrv.Authorize, sshSrv.AfterPush = srv.SSHAuthorize, srv.SSHAfterPush
+	}
+	runner.OnFinish = srv.RunFinished
+	if sshSrv != nil {
+		go func() {
+			if err := sshSrv.ListenAndServe(ctx); err != nil {
+				log.Printf("ssh: %v (git over SSH is off; HTTPS still works)", err)
+			}
+		}()
+	}
 
 	mode := "preview (rules are shown, not applied)"
 	if cfg.Firewall.Enforce {

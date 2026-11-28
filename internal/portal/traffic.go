@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"postern/internal/dns"
+	"postern/internal/firewall"
 	"postern/internal/store"
 )
 
@@ -40,6 +41,7 @@ func init() {
 		}
 		return float64(n) * 100 / float64(max)
 	}
+	funcs["int"] = func(n uint64) int { return int(n) }
 	funcs["clock"] = func(t time.Time) string { return t.Local().Format("15:04:05") }
 }
 
@@ -149,16 +151,48 @@ func chartBars(series []dns.Bucket, days int) ([]bar, int) {
 
 type clientRow struct {
 	dns.ClientTotal
-	Who who
+	Who  who
+	Data *dataUsed
 }
+
+type dataUsed struct{ Up, Down string }
 
 func (s *Server) trafficPage(w http.ResponseWriter, r *http.Request, u *user) {
 	days := periodDays(r)
 	sum := s.DNSActivity.Summarize(time.Now(), days, "")
 	names := s.deviceNames(r)
 	var clients []clientRow
+	var usage map[string]firewall.Bytes
+	if s.Usage != nil && s.cfg.Firewall.Enforce {
+		usage = s.Usage.Totals(time.Now(), days)
+	}
+	var total firewall.Bytes
 	for _, c := range sum.Clients {
-		clients = append(clients, clientRow{c, names(c.IP)})
+		row := clientRow{ClientTotal: c, Who: names(c.IP)}
+		if b, ok := usage[c.IP]; ok {
+			row.Data = &dataUsed{firewall.HumanBytes(b.Up), firewall.HumanBytes(b.Down)}
+		}
+		clients = append(clients, row)
+	}
+	for _, b := range usage {
+		total.Up += b.Up
+		total.Down += b.Down
+	}
+	st0 := s.Store.View()
+	listsOn, listSites := 0, 0
+	for _, l := range st0.DNS.ListSubs() {
+		if l.Enabled {
+			listsOn++
+			listSites += l.Count
+		}
+	}
+	encrypted := false
+	if s.DNS != nil {
+		ups := s.DNS.Upstreams()
+		encrypted = len(ups) > 0
+		for _, u := range ups {
+			encrypted = encrypted && u.Encrypted()
+		}
 	}
 	bars, max := chartBars(sum.Series, days)
 	var blocked []dns.Query
@@ -171,6 +205,8 @@ func (s *Server) trafficPage(w http.ResponseWriter, r *http.Request, u *user) {
 		"Status": s.DNS.Status(), "On": s.cfg.DNS.On(), "Blocklist": st.DNS.Blocked,
 		"Upstreams": upstreamsText(st.DNS.Upstreams), "RecentBlocked": blocked, "Names": names,
 		"Empty": sum.Total == 0 && len(s.DNSActivity.Recent("", false, 1)) == 0, "KeepDays": s.cfg.DNS.KeepDays,
+		"Bandwidth": usage != nil, "DataTotal": firewall.HumanBytes(total.Up + total.Down),
+		"ListsOn": listsOn, "ListSites": listSites, "Encrypted": encrypted, "Cache": s.DNS.CacheStats(),
 	})
 }
 
@@ -193,6 +229,7 @@ func (s *Server) trafficDevice(w http.ResponseWriter, r *http.Request, u *user) 
 	s.render(w, r, u, http.StatusOK, "traffic_device.html", map[string]any{
 		"Days": days, "Sum": sum, "Bars": bars, "Max": max, "Who": s.deviceNames(r)(ip.String()),
 		"Recent": s.DNSActivity.Recent(ip.String(), false, 100), "Blocklist": s.Store.View().DNS.Blocked,
+		"Data": s.deviceData(ip.String(), days),
 	})
 }
 
@@ -220,6 +257,7 @@ type liveRow struct {
 	Blocked bool     `json:"blocked"`
 	Answer  []string `json:"answer,omitempty"`
 	Ms      int64    `json:"ms"`
+	By      string   `json:"by,omitempty"`
 }
 
 func (s *Server) trafficLiveJSON(w http.ResponseWriter, r *http.Request, u *user) {
@@ -233,7 +271,7 @@ func (s *Server) trafficLiveJSON(w http.ResponseWriter, r *http.Request, u *user
 		}
 		rows = append(rows, liveRow{T: x.T.UnixMilli(), Time: x.T.Local().Format("15:04:05"), IP: x.Client,
 			Device: names(x.Client).Label, Name: x.Name, Site: dns.Site(x.Name), Type: x.Type,
-			Result: x.Result, Blocked: x.Blocked, Answer: x.Answer, Ms: x.Ms})
+			Result: x.Result, Blocked: x.Blocked, Answer: x.Answer, Ms: x.Ms, By: x.BlockedBy})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -302,20 +340,28 @@ func (s *Server) trafficUnblock(w http.ResponseWriter, r *http.Request, u *user)
 
 func (s *Server) trafficUpstreams(w http.ResponseWriter, r *http.Request, u *user) {
 	var ups []string
-	for _, f := range strings.Fields(strings.ReplaceAll(r.FormValue("upstreams"), ",", " ")) {
-		n, err := dns.NormalizeUpstream(f)
+	raw := r.FormValue("upstreams")
+	if p := r.FormValue("preset"); p != "" {
+		for _, pr := range dns.Presets {
+			if pr.Name == p {
+				raw = strings.Join(pr.Upstreams, " ")
+			}
+		}
+	}
+	for _, f := range strings.Fields(strings.ReplaceAll(raw, ",", " ")) {
+		up, err := dns.ParseUpstream(f)
 		if err != nil {
-			fail(w, r, "/admin/traffic", err.Error()+". Use addresses like 1.1.1.1 or 192.168.0.1.")
+			fail(w, r, "/admin/traffic/settings#upstreams", err.Error()+". Use addresses like 1.1.1.1, https://1.1.1.1/dns-query or tls://9.9.9.9.")
 			return
 		}
-		ups = append(ups, n)
+		ups = append(ups, up.String())
 	}
 	if slices.Equal(ups, dns.DefaultUpstreams) {
 		ups = nil
 	}
 	_ = s.Store.Update(func(st *store.State) error { st.DNS.Upstreams = ups; return nil })
 	s.applyDNS()
-	done(w, r, "/admin/traffic", "Saved. Lookups now go to "+strings.Join(orDefault(ups), ", ")+".")
+	done(w, r, "/admin/traffic/settings#upstreams", "Saved. Lookups now go to "+strings.Join(orDefault(ups), ", ")+".")
 }
 
 func orDefault(ups []string) []string {
@@ -325,7 +371,14 @@ func orDefault(ups []string) []string {
 	return ups
 }
 
-func (s *Server) applyDNS() {
-	st := s.Store.View()
-	s.DNS.SetRules(st.DNS.Upstreams, st.DNS.Blocked)
+// deviceData is how much a device sent and received (gateway mode only).
+func (s *Server) deviceData(ip string, days int) *dataUsed {
+	if s.Usage == nil || !s.cfg.Firewall.Enforce {
+		return nil
+	}
+	b, ok := s.Usage.Totals(time.Now(), days)[ip]
+	if !ok {
+		return nil
+	}
+	return &dataUsed{firewall.HumanBytes(b.Up), firewall.HumanBytes(b.Down)}
 }

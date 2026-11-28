@@ -31,7 +31,7 @@
 {{end}}
 
 {{range $i, $f := $d.Files}}
-<details class="filediff" id="file-{{$i}}" open>
+<details class="filediff" id="file-{{$i}}" data-path="{{$f.Path}}" open>
   <summary>
     <span class="fstatus {{$f.Status}}"></span>
     <span class="fname">{{if eq $f.Status "renamed"}}<span class="muted">{{$f.OldPath}} →</span> {{end}}{{$f.Path}}</span>
@@ -48,9 +48,9 @@
     <tr class="hunk"><td colspan="4">{{.Header}}</td></tr>
     {{range .Split}}
       {{if and .Left (eq .Left.Kind "note")}}<tr class="note"><td colspan="4">{{.Left.Text}}</td></tr>
-      {{else}}<tr>
-        {{with .Left}}<td class="ln {{.Kind}}">{{.Old}}</td><td class="code {{.Kind}}">{{.Text}}</td>{{else}}<td class="ln blank"></td><td class="code blank"></td>{{end}}
-        {{with .Right}}<td class="ln {{.Kind}}">{{.New}}</td><td class="code {{.Kind}}">{{.Text}}</td>{{else}}<td class="ln blank"></td><td class="code blank"></td>{{end}}
+      {{else}}<tr{{with .Left}}{{if .Old}} data-old="{{.Old}}"{{end}}{{end}}{{with .Right}}{{if .New}} data-new="{{.New}}"{{end}}{{end}}>
+        {{with .Left}}<td class="ln {{.Kind}}">{{.Old}}</td><td class="code {{.Kind}}" data-side="old">{{.Text}}</td>{{else}}<td class="ln blank"></td><td class="code blank"></td>{{end}}
+        {{with .Right}}<td class="ln {{.Kind}}">{{.New}}</td><td class="code {{.Kind}}" data-side="new">{{.Text}}</td>{{else}}<td class="ln blank"></td><td class="code blank"></td>{{end}}
       </tr>{{end}}
     {{end}}
     {{end}}
@@ -62,7 +62,7 @@
     <tr class="hunk"><td colspan="3">{{.Header}}</td></tr>
     {{range .Lines}}
       {{if eq .Kind "note"}}<tr class="note"><td colspan="3">{{.Text}}</td></tr>
-      {{else}}<tr class="{{.Kind}}"><td class="ln">{{if .Old}}{{.Old}}{{end}}</td><td class="ln">{{if .New}}{{.New}}{{end}}</td><td class="code">{{.Text}}</td></tr>{{end}}
+      {{else}}<tr class="{{.Kind}}"{{if .Old}} data-old="{{.Old}}"{{end}}{{if .New}} data-new="{{.New}}"{{end}}><td class="ln">{{if .Old}}{{.Old}}{{end}}</td><td class="ln">{{if .New}}{{.New}}{{end}}</td><td class="code" data-side="{{if .New}}new{{else}}old{{end}}">{{.Text}}</td></tr>{{end}}
     {{end}}
     {{end}}
   </table></div>

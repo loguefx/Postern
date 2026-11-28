@@ -30,8 +30,10 @@ import (
 	"postern/internal/health"
 	"postern/internal/history"
 	"postern/internal/invite"
+	"postern/internal/keys"
 	"postern/internal/ldapproxy"
 	"postern/internal/repos"
+	"postern/internal/sshgit"
 	"postern/internal/store"
 )
 
@@ -50,8 +52,12 @@ type Deps struct {
 	Identities  *firewall.Identities
 	Repos       *repos.Store
 	Actions     *actions.Runner
+	Keys        *keys.Store
+	SSH         *sshgit.Server
 	DNS         *dns.Server
 	DNSActivity *dns.Activity
+	DNSLists    *dns.Lists
+	Usage       *firewall.Usage // bytes per device (gateway mode)
 	LAN         netip.Prefix
 	Self        netip.Addr
 }
@@ -69,6 +75,11 @@ type Server struct {
 
 	probed  sync.Map // app id+url -> already asked "what are you?"
 	gitAuth sync.Map // sha256(uid, password) -> time.Time until which it's trusted
+
+	publicBase atomic.Value // "https://postern.home", for links in notifications
+	imp        imports      // repositories being imported
+	lists      compiledLists
+	alerts     alertLimiter
 }
 
 type applyResult struct {
@@ -191,6 +202,12 @@ func (s *Server) Handler() http.Handler {
 	s.codeRoutes(mux)
 	s.issueRoutes(mux)
 	s.actionsRoutes(mux)
+	s.accountRoutes(mux)
+	s.protectRoutes(mux)
+	s.notifyRoutes(mux)
+	s.releaseRoutes(mux)
+	s.mirrorRoutes(mux)
+	s.dnsRoutes(mux)
 	s.trafficRoutes(mux)
 	mux.HandleFunc("/git/", s.gitHTTP)
 
@@ -307,6 +324,7 @@ type user struct {
 	ID, Name string
 	Email    string
 	Groups   map[int]bool
+	ReadOnly bool // signed in to git with a read-only token
 	Admin    bool
 }
 
@@ -357,6 +375,7 @@ func (s *Server) signedIn(h userHandler) http.HandlerFunc {
 			http.Redirect(w, r, "/login?next="+urlQueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 			return
 		}
+		s.rememberBase(r)
 		// Being signed in from this address tells the firewall whose device it is.
 		s.Identities.Seen(clientIP(r), u.ID)
 		h(w, r, u)
@@ -492,6 +511,10 @@ func section(p string) string {
 		return "network"
 	case p == "/code" || strings.HasPrefix(p, "/code/"):
 		return "code"
+	case strings.HasPrefix(p, "/admin/settings"):
+		return "settings"
+	case strings.HasPrefix(p, "/account"):
+		return "account"
 	}
 	return "home"
 }

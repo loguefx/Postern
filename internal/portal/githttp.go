@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"postern/internal/keys"
 	"postern/internal/repos"
 )
 
@@ -56,6 +57,10 @@ func (s *Server) gitHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Repository not found.", http.StatusNotFound)
 		return
 	}
+	if push && u.ReadOnly {
+		http.Error(w, "This access token can only read. Make one that can push on your Postern Account page.", http.StatusForbidden)
+		return
+	}
 	if push {
 		log.Printf("git: %s pushing to %s from %s", u.ID, name, clientIP(r))
 	}
@@ -98,7 +103,18 @@ func (s *Server) gitHTTP(w http.ResponseWriter, r *http.Request) {
 func (s *Server) gitUser(r *http.Request) *user {
 	uid, pass, ok := r.BasicAuth()
 	uid = strings.ToLower(strings.TrimSpace(uid))
-	if !ok || !validUID(uid) || isService(uid) || pass == "" {
+	if !ok || pass == "" || !strings.HasPrefix(pass, keys.TokenPrefix) && (!validUID(uid) || isService(uid)) {
+		return nil
+	}
+	if owner, write, ok := s.Keys.CheckToken(pass); ok {
+		u := s.loadUser(r.Context(), owner)
+		if u != nil {
+			u.ReadOnly = !write
+		}
+		return u
+	}
+	if s.Store.View().Code.TokensOnly {
+		log.Printf("git: %q tried a password from %s, but only tokens are allowed", uid, clientIP(r))
 		return nil
 	}
 	sum := sha256.Sum256([]byte(uid + "\x00" + pass))

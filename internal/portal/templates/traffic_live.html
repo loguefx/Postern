@@ -42,7 +42,7 @@
     if (!sites.checked) n.appendChild(el('span', 'muted', ' ' + q.type));
     tr.appendChild(n);
     var r = el('td', 'small');
-    if (q.blocked) r.appendChild(el('span', 'chip bad', 'blocked'));
+    if (q.blocked) { r.appendChild(el('span', 'chip bad', 'blocked')); if (q.by) r.appendChild(el('span', 'muted', ' by ' + q.by)); }
     else if (q.result !== 'ok') r.appendChild(el('span', 'chip warn', q.result));
     else {
       var ips = (q.answer || []).filter(function (x) { return x.indexOf('→') !== 0; });

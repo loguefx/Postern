@@ -29,7 +29,9 @@ portal, and the keyhole is identity.
 | **Groups** | Create your own groups ("Family", "Movie night", ...). Only **Admins** is built in |
 | **Apps** | The apps you already host: status every 30 s with 90 days of history (calendar, timeline, response-time graph, outage list), and guided "sign in with Postern" setup |
 | **Network** | Devices found on your LAN, your own categories (internet only, blocked, ...), owners |
-| **Traffic** | Postern can be your network's DNS server: see which sites each device looks up (live, by hour, by device), and block sites for everyone |
+| **Traffic** | Postern can be your network's DNS server: see which sites each device looks up (live, by hour, by device), subscribe to ad/tracker/malware block lists, allow exceptions, give your apps and devices names (`jellyfin.home`), send lookups out encrypted (DNS over HTTPS/TLS), and remember answers for speed |
+| **Family controls** | Pause the internet for a device or a person with one click, block site groups (social media, video, games…) per device category, and set bedtimes |
+| **Settings** | Notifications to your phone (ntfy) and by email |
 | **Firewall** | Who can reach what (with reasons), the rules in plain English, the generated nftables |
 | **Invites** | Links that let someone create their own account in a group |
 | **Code** | Lightweight git hosting: clone and push over HTTP with your Postern login, browse files, history, compare branches, edit and commit in the browser, and see every change as a clean inline or side-by-side diff. Plus **issues**, **pull requests** (review, checks, merge or squash) and **Actions** (runs your `.github/workflows`) |
@@ -38,8 +40,13 @@ portal, and the keyhole is identity.
 
 Postern answers DNS on port 53. Set your router's DHCP **DNS server** to Postern's address and the
 **Network → Traffic** page shows every device's lookups, with a guided setup and an "is it working?" check.
-Lookups are forwarded to Cloudflare and Quad9 by default (changeable on the page), only local-network
-devices are answered, and history is kept for `dns.keep_days` (30) in `data/dns`. Admins only.
+Lookups are forwarded to Cloudflare and Quad9 by default; **Traffic → Settings** switches to encrypted
+DNS (HTTPS or TLS) with one click, turns on block lists (HaGeZi, StevenBlack, OISD…; updated daily),
+and lists the names Postern answers itself. Only local-network devices are answered, and history is
+kept for `dns.keep_days` (30) in `data/dns`. Admins only.
+
+**Pause and bedtime** work through DNS on any network, and also through the firewall when Postern is the
+gateway. In gateway mode Postern also counts **bandwidth per device**.
 
 ### Code (git repositories)
 
@@ -49,6 +56,13 @@ Admins create repositories on the **Code** page and choose which groups can use 
 ```sh
 git clone http://<this machine>:8088/git/<name>.git
 ```
+
+- **Sign-in for git:** HTTPS with a personal access token (made on your Account page; read-only or read-and-push, with an expiry), or SSH with a key you add there (`ssh://git@<this machine>:2222/<name>.git`). Admins can turn passwords off for git entirely.
+- **Branch protection:** require pull requests, passing checks and an approving review; block force-pushes and deletion. Enforced for pushes over HTTPS and SSH (a `pre-receive` hook), web edits and merges.
+- **Code review:** comment on any line in "Files changed", then Approve, Request changes or Comment.
+- **Releases and tags:** release notes, uploaded files, and zip/tar.gz downloads of any branch or tag.
+- **Mirroring:** import from GitHub (or any HTTPS git server), optionally as a read-only mirror kept in sync hourly; or push every change to another server as an off-site backup.
+- **Notifications:** pull requests, reviews, comments and failed workflows, to ntfy and by email.
 
 Repositories live in `data/repos/<name>.git` as plain bare git repos, so they're easy to back up or move.
 Issues, pull requests and workflow runs are kept beside each one (`postern.json`, `postern-runs/`).
@@ -92,6 +106,9 @@ internal/history/     status history (data/history, 90 days) + outage analysis
 internal/firewall/    device discovery, policy compiler, nftables
 internal/dns/         DNS server for the network + lookup history
 internal/actions/     workflow parser and job runner (Docker or shell)
+internal/keys/        git access tokens and SSH keys
+internal/sshgit/      git over SSH
+internal/notify/      ntfy and email notifications
 internal/repos/       git repositories: browse, history, diffs, web commits
 internal/portal/      web UI
 ```

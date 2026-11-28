@@ -37,9 +37,10 @@ type Event struct {
 // Runner queues and runs workflow jobs, one run at a time.
 type Runner struct {
 	Repos    *repos.Store
-	Executor string // "docker", "shell" or "off"
-	Docker   string // docker CLI path
-	Shell    string // bash (or sh) for the shell executor
+	Executor string                            // "docker", "shell" or "off"
+	Docker   string                            // docker CLI path
+	Shell    string                            // bash (or sh) for the shell executor
+	OnFinish func(repo string, run *repos.Run) // called when a run ends
 
 	queue  chan runRef
 	mu     sync.Mutex
@@ -416,6 +417,13 @@ func (r *Runner) execute(parent context.Context, ref runRef) {
 		final = "cancelled"
 	}
 	r.update(ref, func(x *repos.Run) { x.Status, x.Finished = final, time.Now() })
+	if r.OnFinish != nil {
+		if m, err := r.Repos.ReadMeta(ref.Repo); err == nil {
+			if run := m.Run(ref.ID); run != nil {
+				r.OnFinish(ref.Repo, run)
+			}
+		}
+	}
 }
 
 func (r *Runner) finishJob(ref runRef, i int, status string) {

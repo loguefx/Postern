@@ -12,6 +12,9 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"postern/internal/dns"
+	"postern/internal/notify"
 )
 
 type App struct {
@@ -61,9 +64,10 @@ func (p Policy) Label() string {
 }
 
 type Category struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Policy Policy `json:"policy"`
+	ID     string        `json:"id"`
+	Name   string        `json:"name"`
+	Policy Policy        `json:"policy"`
+	Rules  CategoryRules `json:"rules,omitempty"`
 }
 
 type Device struct {
@@ -75,6 +79,8 @@ type Device struct {
 	Owner     string    `json:"owner,omitempty"`    // directory user id
 	FirstSeen time.Time `json:"first_seen"`
 	LastSeen  time.Time `json:"last_seen"`
+	// PausedUntil turns the device's internet off until then (Forever = until turned back on).
+	PausedUntil time.Time `json:"paused_until,omitempty"`
 }
 
 func (d Device) Label() string {
@@ -92,14 +98,37 @@ type State struct {
 	Categories []Category `json:"categories"`
 	Devices    []Device   `json:"devices"`
 	// Unknown is the policy for devices with no category.
-	UnknownPolicy Policy      `json:"unknown_policy,omitempty"`
-	DNS           DNSSettings `json:"dns"`
+	UnknownPolicy Policy          `json:"unknown_policy,omitempty"`
+	DNS           DNSSettings     `json:"dns"`
+	Code          CodeSettings    `json:"code"`
+	Notify        notify.Settings `json:"notify"`
+	// PausedPeople have no internet on any of their devices until the time given.
+	PausedPeople map[string]time.Time `json:"paused_people,omitempty"`
+}
+
+// CodeSettings are choices for the Code section.
+type CodeSettings struct {
+	TokensOnly bool `json:"tokens_only,omitempty"` // git refuses passwords; tokens and SSH keys only
 }
 
 // DNSSettings are the network name server's choices, made on the Traffic page.
 type DNSSettings struct {
 	Upstreams []string `json:"upstreams,omitempty"` // where lookups go; empty = Postern's defaults
 	Blocked   []string `json:"blocked,omitempty"`   // sites nobody on the network can look up
+	Allowed   []string `json:"allowed,omitempty"`   // never blocked, whatever a list says
+
+	Lists       []dns.List    `json:"lists,omitempty"`         // block list subscriptions
+	Suffix      string        `json:"suffix,omitempty"`        // home domain for local names; "" = "home"
+	NoAutoNames bool          `json:"no_auto_names,omitempty"` // don't name apps and devices automatically
+	Records     []LocalRecord `json:"records,omitempty"`       // names you add yourself
+}
+
+// HomeSuffix is the domain local names end in ("jellyfin.home").
+func (s DNSSettings) HomeSuffix() string {
+	if s.Suffix == "" {
+		return "home"
+	}
+	return s.Suffix
 }
 
 func (s *State) App(id string) *App {

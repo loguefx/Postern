@@ -1,0 +1,37 @@
+{{define "title"}}Tags · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$r := .R}}
+{{template "repohead" .}}
+<div class="toolbar">
+  <nav class="segs" aria-label="Releases and tags">
+    <a class="seg" href="/code/{{$r.Repo.Name}}/releases">Releases</a>
+    <a class="seg" href="/code/{{$r.Repo.Name}}/tags" aria-current="true">Tags <span class="count">{{len .Tags}}</span></a>
+  </nav>
+</div>
+<div class="cols">
+  <section class="card flush">
+    {{range .Tags}}
+    <div class="commitline">
+      <span class="ticon" aria-hidden="true">🏷</span>
+      <div class="grow"><b class="mono">{{.Name}}</b>
+        <div class="muted small">{{with .Subject}}{{.}} · {{end}}{{ago .When}} · <a class="sha" href="/code/{{$r.Repo.Name}}/commit/{{.Commit}}">{{shortsha .Commit}}</a></div></div>
+      <a class="button small" href="/code/{{$r.Repo.Name}}/archive/{{.Name}}.zip?ref={{.Name}}">zip</a>
+      <a class="button small" href="/code/{{$r.Repo.Name}}/archive/{{.Name}}.tar.gz?ref={{.Name}}">tar.gz</a>
+      {{if $.Me.IsAdmin}}<form method="post" action="/code/{{$r.Repo.Name}}/tags/delete" data-confirm="Delete the tag {{.Name}}?"><input type="hidden" name="tag" value="{{.Name}}"><button class="small ghost" title="Delete tag">✕</button></form>{{end}}
+    </div>
+    {{else}}
+    <div class="emptylist"><p class="muted">No tags yet. Tags name a version of your code, like v1.0.0.</p></div>
+    {{end}}
+  </section>
+  {{if not $r.Empty}}
+  <section class="card">
+    <h2>New tag</h2>
+    <form method="post" action="/code/{{$r.Repo.Name}}/tags">
+      <label>Name<input name="tag" required placeholder="v1.0.0" spellcheck="false"></label>
+      <label>At<select name="target">{{range $r.Branches}}<option{{if eq . $r.Default}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+      <label>Message <span class="muted">(optional)</span><input name="message" maxlength="200"></label>
+      <button class="primary">Create tag</button>
+    </form>
+  </section>
+  {{end}}
+</div>
+{{end}}

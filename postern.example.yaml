@@ -39,3 +39,8 @@ dns:
 # machine: only for repositories you trust), or off.
 actions:
   executor: auto
+
+# Git over SSH, signed in with keys people add on their Account page.
+ssh:
+  enabled: true
+  listen: ":2222"

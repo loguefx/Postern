@@ -10,24 +10,27 @@
   {{if hasPrefix .Path "/admin/traffic"}}<link rel="stylesheet" href="/static/traffic.css">{{end}}
 </head>
 <body>
-  <header class="top">
+  <header class="topbar">
+  <div class="top">
     <a class="brand" href="/"><img src="/static/icon.svg" alt=""><span>Postern</span></a>
     {{with .Me}}
-    <nav>
+    <nav class="mainnav" aria-label="Main">
       <a href="/"{{if eq $.Section "home"}} aria-current="page"{{end}}>Home</a>
       <a href="/code"{{if eq $.Section "code"}} aria-current="page"{{end}}>Code</a>
       {{if .IsAdmin}}
       <a href="/admin/people"{{if eq $.Section "people"}} aria-current="page"{{end}}>People</a>
       <a href="/admin/apps"{{if eq $.Section "apps"}} aria-current="page"{{end}}>Apps</a>
       <a href="/admin/network"{{if eq $.Section "network"}} aria-current="page"{{end}}>Network</a>
+      <a href="/admin/settings"{{if eq $.Section "settings"}} aria-current="page"{{end}}>Settings</a>
       {{end}}
     </nav>
     <div class="me">
-      <span>{{.Name}}</span>
-      <form method="post" action="/logout"><button class="link">Sign out</button></form>
+      <a class="meacct" href="/account" title="Your account, access tokens and SSH keys"><span class="meavatar" aria-hidden="true">{{initial .Name}}</span>
+      <span class="mename">{{.Name}}</span></a>
+      <form method="post" action="/logout"><button class="ghost small">Sign out</button></form>
     </div>
     {{end}}
-  </header>
+  </div>
   {{if eq .Section "people"}}
   <nav class="sub wrap" aria-label="People">
     <a href="/admin/people"{{if eq .Path "/admin/people"}} aria-current="page"{{end}}>People</a>
@@ -43,6 +46,7 @@
     <span class="hint">What's on your network, and what it may reach</span>
   </nav>
   {{end}}
+  </header>
   <main class="wrap">
     {{with .Flash}}<p class="flash ok" role="status">{{.}}</p>{{end}}
     {{with .Error}}<p class="flash err" role="alert">{{.}}</p>{{end}}

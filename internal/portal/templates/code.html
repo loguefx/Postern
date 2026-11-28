@@ -5,6 +5,12 @@
     <h1>Code</h1>
     <p class="muted">Git repositories hosted on Postern. Clone them, push to them, and see what changed in every commit.</p>
     {{if .GitMissing}}<p class="flash err">Git isn't installed on the Postern server, so repositories can't be read. The Docker image includes it.</p>{{end}}
+    {{range .Imports}}
+    <div class="flash {{if .Err}}err{{else}}ok importing{{end}}">
+      <div class="grow">{{if .Err}}<b>Importing {{.Name}} failed:</b> {{.Err}}{{else}}<b>Importing {{.Name}}</b> from {{.URL}}… <a href="/code">Refresh</a>{{end}}</div>
+      {{if .Err}}<form method="post" action="/code/import/dismiss"><input type="hidden" name="name" value="{{.Name}}"><button class="small ghost">Dismiss</button></form>{{end}}
+    </div>
+    {{end}}
     <div class="repolist">
     {{range .Repos}}
       <a class="reporow" href="/code/{{.Repo.Name}}">
@@ -28,11 +34,25 @@
       <label>Name<input name="name" required maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" placeholder="home-assistant-config">
         <small class="muted">Letters, numbers, dots, dashes and underscores.</small></label>
       <label>Description <span class="muted">(optional)</span><input name="description" maxlength="200" placeholder="What's in it"></label>
+      <details class="importbox">
+        <summary>Import from GitHub or another server</summary>
+        <label>Address<input name="import_url" placeholder="https://github.com/you/project.git" spellcheck="false"></label>
+        <label>Username <span class="muted">(private repositories)</span><input name="import_user" autocomplete="off"></label>
+        <label>Token or password<input name="import_token" type="password" autocomplete="new-password">
+          <small class="muted">For GitHub, a fine-grained token with read access to the repository.</small></label>
+        <label class="check"><input type="checkbox" name="mirror" value="1"> Keep it in sync (a read-only mirror, updated every hour)</label>
+      </details>
       <fieldset><legend>Who can see and push to it</legend>
         {{range .Groups}}{{if ne .ID $.AdminsID}}<label class="check"><input type="checkbox" name="group" value="{{.ID}}"> {{.DisplayName}}</label>{{end}}{{end}}
         <small class="muted">Admins can always use every repository.</small>
       </fieldset>
       <button class="primary">Create repository</button>
+    </form>
+    <form method="post" action="/code/settings" class="gitsignin">
+      <h2>Git sign-in</h2>
+      <label class="check"><input type="checkbox" name="tokens_only" value="1"{{if .TokensOnly}} checked{{end}} onchange="this.form.submit()"> Only accept access tokens and SSH keys</label>
+      <small class="muted">Recommended. People make tokens on their <a href="/account">Account</a> page, so their Postern password never sits in a git credential store.</small>
+      <noscript><button class="small">Save</button></noscript>
     </form>
   </section>
   {{end}}

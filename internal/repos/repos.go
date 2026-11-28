@@ -224,6 +224,9 @@ func (s *Store) Create(ctx context.Context, name, desc string, groups []int) err
 	if _, err := s.git1(ctx, name, "config", "http.receivepack", "true"); err != nil {
 		return err
 	}
+	if err := s.InstallHooks(name, nil); err != nil {
+		return err
+	}
 	return s.SetMeta(ctx, name, desc, groups)
 }
 

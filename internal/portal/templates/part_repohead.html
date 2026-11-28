@@ -10,10 +10,14 @@
   <details class="clone">
     <summary class="button primary">Clone</summary>
     <div class="clonebox card">
-      <b>Clone with HTTP</b>
+      <b>Clone with HTTPS</b>
       <div class="copyrow"><code id="clone-url">{{$r.CloneURL}}</code><button type="button" class="small" data-copy="clone-url">Copy</button></div>
-      <div class="copyrow"><code id="clone-cmd">git clone {{$r.CloneURL}}</code><button type="button" class="small" data-copy="clone-cmd">Copy</button></div>
-      <p class="muted small">Sign in with your Postern username and password when git asks.</p>
+      <p class="muted small">When git asks, use your username and an <a href="/account">access token</a> as the password.</p>
+      {{with $r.SSHURL}}
+      <b class="gapt">Clone with SSH</b>
+      <div class="copyrow"><code id="clone-ssh">{{.}}</code><button type="button" class="small" data-copy="clone-ssh">Copy</button></div>
+      <p class="muted small">Uses an <a href="/account#ssh">SSH key from your account</a>.</p>
+      {{end}}
     </div>
   </details>
 </div>
@@ -23,6 +27,7 @@
   <a href="/code/{{$r.Repo.Name}}/pulls"{{if eq $r.Tab "pulls"}} aria-current="page"{{end}}>Pull requests{{with $r.OpenPRs}} <span class="count">{{.}}</span>{{end}}</a>
   <a href="/code/{{$r.Repo.Name}}/actions"{{if eq $r.Tab "actions"}} aria-current="page"{{end}}>Actions</a>
   <a href="/code/{{$r.Repo.Name}}/commits{{$r.Q}}"{{if eq $r.Tab "commits"}} aria-current="page"{{end}}>Commits</a>
+  <a href="/code/{{$r.Repo.Name}}/releases"{{if eq $r.Tab "releases"}} aria-current="page"{{end}}>Releases{{with len $r.Meta.Releases}} <span class="count">{{.}}</span>{{end}}</a>
   <a href="/code/{{$r.Repo.Name}}/compare"{{if eq $r.Tab "compare"}} aria-current="page"{{end}}>Compare</a>
   {{if $.Me.IsAdmin}}<a href="/code/{{$r.Repo.Name}}/settings"{{if eq $r.Tab "settings"}} aria-current="page"{{end}}>Settings</a>{{end}}
 </nav>

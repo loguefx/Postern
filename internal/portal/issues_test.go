@@ -143,7 +143,7 @@ jobs:
 	st, body = e.req("bob", "GET", "/code/proj/pulls/2", nil)
 	must(t, st, body, 200, "Some checks were not successful", "no conflicts with main", "Merge anyway", "Fixes")
 	st, body = e.req("bob", "GET", "/code/proj/pulls/2?tab=files", nil)
-	must(t, st, body, 200, "notes.txt", `<tr class="del">`, "line two", "line 2")
+	must(t, st, body, 200, "notes.txt", `<tr class="del"`, "line two", "line 2")
 	st, body = e.req("bob", "GET", "/code/proj/pulls/2?tab=commits", nil)
 	must(t, st, body, 200, "Fix line two")
 	st, body = e.req("bob", "GET", "/code/proj/pulls", nil)

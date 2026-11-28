@@ -15,11 +15,16 @@ import (
 // requests, workflow runs and secrets. It lives next to the repository
 // (<name>.git/postern.json), so deleting the repository deletes it too.
 type Meta struct {
-	NextNumber int               `json:"next_number"` // issues and pull requests share numbers, like GitHub
-	Issues     []*Issue          `json:"issues"`
-	NextRun    int               `json:"next_run"`
-	Runs       []*Run            `json:"runs"`
-	Secrets    map[string]string `json:"secrets,omitempty"`
+	NextNumber  int               `json:"next_number"` // issues and pull requests share numbers, like GitHub
+	Issues      []*Issue          `json:"issues"`
+	NextRun     int               `json:"next_run"`
+	Runs        []*Run            `json:"runs"`
+	Secrets     map[string]string `json:"secrets,omitempty"`
+	Protections []Protection      `json:"protections,omitempty"`
+	Releases    []*Release        `json:"releases,omitempty"`
+	NextRelease int               `json:"next_release,omitempty"`
+	PushMirror  *Mirror           `json:"push_mirror,omitempty"`
+	PullMirror  *Mirror           `json:"pull_mirror,omitempty"`
 }
 
 // Issue is an issue, or a pull request when PR is set.
@@ -63,11 +68,90 @@ type PullInfo struct {
 
 // Event is one entry on an issue's timeline.
 type Event struct {
-	Kind       string    `json:"kind"` // comment, closed, reopened, merged, pushed, referenced, labeled, renamed
+	Kind       string    `json:"kind"` // comment, closed, reopened, merged, pushed, labeled, renamed, review, line_comment
 	Author     string    `json:"author"`
 	AuthorName string    `json:"author_name"`
 	Body       string    `json:"body,omitempty"`
 	T          time.Time `json:"t"`
+	ID         int       `json:"id,omitempty"`
+
+	// reviews
+	State string `json:"state,omitempty"` // approved, changes_requested, commented
+	// comments on a line of the diff
+	Path   string `json:"path,omitempty"`
+	Line   int    `json:"line,omitempty"`
+	Side   string `json:"side,omitempty"` // "new" or "old"
+	Commit string `json:"commit,omitempty"`
+	Code   string `json:"code,omitempty"` // the line, as it was when commented on
+}
+
+// Reviews returns each reviewer's latest decision (approved / changes_requested).
+func (i *Issue) Reviews() []Event {
+	latest := map[string]Event{}
+	var order []string
+	for _, e := range i.Events {
+		if e.Kind == "review" && (e.State == "approved" || e.State == "changes_requested") {
+			if _, ok := latest[e.Author]; !ok {
+				order = append(order, e.Author)
+			}
+			latest[e.Author] = e
+		}
+	}
+	var out []Event
+	for _, a := range order {
+		out = append(out, latest[a])
+	}
+	return out
+}
+
+// Approved reports at least one approval and nobody asking for changes.
+func (i *Issue) Approved() (approved bool, changesRequested bool) {
+	for _, r := range i.Reviews() {
+		switch r.State {
+		case "approved":
+			approved = true
+		case "changes_requested":
+			changesRequested = true
+		}
+	}
+	return approved && !changesRequested, changesRequested
+}
+
+// Release is a named version of the code at a tag, with notes and files.
+type Release struct {
+	ID         int       `json:"id"`
+	Tag        string    `json:"tag"`
+	Title      string    `json:"title"`
+	Notes      string    `json:"notes"`
+	Author     string    `json:"author"`
+	AuthorName string    `json:"author_name"`
+	Prerelease bool      `json:"prerelease,omitempty"`
+	Created    time.Time `json:"created"`
+	Assets     []Asset   `json:"assets,omitempty"`
+}
+
+type Asset struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+func (m *Meta) Release(id int) *Release {
+	for _, r := range m.Releases {
+		if r.ID == id {
+			return r
+		}
+	}
+	return nil
+}
+
+// Mirror keeps a repository in sync with one somewhere else.
+type Mirror struct {
+	URL      string    `json:"url"`
+	Username string    `json:"username,omitempty"`
+	Token    string    `json:"token,omitempty"` // never shown back
+	LastSync time.Time `json:"last_sync,omitempty"`
+	LastErr  string    `json:"last_error,omitempty"`
+	Interval int       `json:"interval_minutes,omitempty"` // pull mirrors
 }
 
 // Run is one workflow run (GitHub Actions style).

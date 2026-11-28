@@ -1,0 +1,24 @@
+{{define "title"}}New release · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$r := .R}}
+{{template "repohead" .}}
+<h2>Draft a release</h2>
+<form method="post" action="/code/{{$r.Repo.Name}}/releases" enctype="multipart/form-data" class="newissue">
+  <div class="cols">
+    <div class="card">
+      <label>Tag<input name="tag" required list="taglist" value="{{.Suggest}}" spellcheck="false" autocomplete="off">
+        <datalist id="taglist">{{range .Tags}}<option value="{{.Name}}">{{end}}</datalist>
+        <small class="muted">Pick an existing tag, or type a new one and choose where it points.</small></label>
+      <label>New tags point at<select name="target">{{range $r.Branches}}<option{{if eq . $r.Default}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+      <label>Title<input name="title" maxlength="200" placeholder="Same as the tag if left empty"></label>
+      <label>What changed <span class="muted small">Markdown works</span><textarea name="notes" rows="10" class="mdinput" placeholder="## New&#10;- …&#10;&#10;## Fixed&#10;- …"></textarea></label>
+      <label class="check"><input type="checkbox" name="prerelease" value="1"> This is a pre-release (not ready for everyone yet)</label>
+    </div>
+    <div class="card">
+      <h3>Files</h3>
+      <p class="muted small">Builds, installers or anything else people should download. Up to 500 MB each. Source code downloads are added automatically.</p>
+      <input type="file" name="files" multiple class="fileinput">
+    </div>
+  </div>
+  <div class="actions left gap"><button class="primary">Publish release</button> <a class="button" href="/code/{{$r.Repo.Name}}/releases">Cancel</a></div>
+</form>
+{{end}}
