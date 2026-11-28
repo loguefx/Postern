@@ -1,0 +1,24 @@
+{{define "title"}}{{.Device.Label}} · Postern{{end}}
+{{define "content"}}
+<p><a href="/admin/devices/{{.Device.MAC}}">← {{.Device.Label}}</a></p>
+<section class="card narrow">
+  <h1>{{if eq .Do "allow"}}Allow this device?{{else if eq .Do "block"}}Block this device?{{else}}Whose device is this?{{end}}</h1>
+  <p><b>{{.Device.Label}}</b><br><span class="muted small">{{.Device.IP}} · {{.Device.MAC}}{{with .Device.Vendor}} · made by {{.}}{{end}} · joined {{ago .Device.FirstSeen}}</span></p>
+  <form method="post" action="/admin/devices/{{.Device.MAC}}/quick">
+    <input type="hidden" name="do" value="{{.Do}}">
+    {{if eq .Do "allow"}}
+      <p>It stays on the network with its current rule: <b>{{.Policy.Label}}</b>.</p>
+      <button class="primary">Allow</button>
+    {{else if eq .Do "block"}}
+      <p>It won't reach the internet or anything at home. You can undo this on the device's page.</p>
+      <button class="primary danger">Block it</button>
+    {{else}}
+      <label>Name<input name="name" maxlength="40" placeholder="{{.Device.Label}}"></label>
+      <label>Owner<select name="owner"><option value="">Nobody / shared</option>{{range .People}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+      <label>Category<select name="category"><option value="">Keep as is</option>{{range .Categories}}<option value="{{.ID}}">{{.Name}} ({{.Policy.Label}})</option>{{end}}</select></label>
+      <button class="primary">Save</button>
+    {{end}}
+    <a class="button ghost" href="/admin/devices/{{.Device.MAC}}">Not now</a>
+  </form>
+</section>
+{{end}}

@@ -1,0 +1,34 @@
+{{define "title"}}Updates · Postern{{end}}
+{{define "content"}}
+<h1>App updates</h1>
+<p class="muted">Containers on your servers whose image has a newer version on its registry, for the tag they run. The agents check every 6 hours. Postern doesn't update anything itself: read the notes, then pull the new image on the server.</p>
+{{if not .HasAgents}}<p class="note">Add a server under <a href="/admin/servers">Servers</a> to see its containers here.</p>{{end}}
+<section class="card">
+  <h2>Newer version available{{with .Avail}} ({{len .}}){{end}}</h2>
+  <table class="list">
+    <thead><tr><th>Container</th><th>Server</th><th>Running</th><th>What's new</th></tr></thead>
+    <tbody>
+    {{range .Avail}}<tr><td><b>{{.Name}}</b><div class="muted small">{{.Image}}</div></td><td><a href="/admin/servers/{{.ServerID}}">{{.Server}}</a></td>
+      <td class="small">{{with .Version}}{{.}}{{else}}<span class="muted">unknown version</span>{{end}}<div class="muted">since {{when .Created}}</div></td>
+      <td>{{with .Notes}}<a href="{{.}}" rel="noopener noreferrer" target="_blank">Release notes →</a>{{else}}<span class="muted small">–</span>{{end}}</td></tr>
+    {{else}}<tr><td colspan="4">✓ Everything is up to date.</td></tr>{{end}}
+    </tbody>
+  </table>
+  <details class="gap"><summary>How to update (Docker Compose)</summary>
+    <p class="small">In the app's folder on the server: <code>docker compose pull &amp;&amp; docker compose up -d</code>. Plan a <a href="/admin/apps/maintenance">maintenance window</a> first so people know.</p></details>
+</section>
+{{if .Current}}
+<section class="card gap">
+  <h2>Up to date ({{len .Current}})</h2>
+  <p class="small">{{range $i, $c := .Current}}{{if $i}}, {{end}}{{$c.Name}}{{end}}</p>
+</section>
+{{end}}
+{{if .Unknown}}
+<section class="card gap">
+  <h2>Couldn't check ({{len .Unknown}})</h2>
+  <table class="list small"><tbody>
+  {{range .Unknown}}<tr><td><b>{{.Name}}</b> <span class="muted">{{.Image}}</span></td><td class="muted">{{with .Update}}{{.Err}}{{else}}Not checked yet{{end}}</td></tr>{{end}}
+  </tbody></table>
+</section>
+{{end}}
+{{end}}

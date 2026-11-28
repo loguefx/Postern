@@ -393,3 +393,46 @@ func Site(name string) string {
 	}
 	return strings.Join(parts[n-2:], ".")
 }
+
+// DayUse is one device's activity on one day: lookups, and how many hours
+// had real use (enough lookups that someone was likely using it).
+type DayUse struct {
+	Date    time.Time
+	Lookups int
+	Hours   int
+	ByHour  [24]int
+}
+
+// activeHourMin is the lookups in an hour that count as "in use"; idle
+// phones and TVs still look things up a little every hour.
+const activeHourMin = 60
+
+// Usage returns the last `days` days for the given devices (by address), oldest first.
+func (a *Activity) Usage(now time.Time, days int, clients []string) []DayUse {
+	now = now.Local()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []DayUse
+	for i := days - 1; i >= 0; i-- {
+		dt := today.AddDate(0, 0, -i)
+		u := DayUse{Date: dt}
+		if d := a.day(dt.Format("2006-01-02"), false); d != nil {
+			for _, ip := range clients {
+				if c := d.Clients[ip]; c != nil {
+					u.Lookups += c.Total
+					for h, n := range c.Hours {
+						u.ByHour[h] += n
+					}
+				}
+			}
+		}
+		for _, n := range u.ByHour {
+			if n >= activeHourMin {
+				u.Hours++
+			}
+		}
+		out = append(out, u)
+	}
+	return out
+}

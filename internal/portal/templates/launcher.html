@@ -9,15 +9,109 @@
   <form method="post" action="/admin/welcome/skip"><button class="ghost small" title="Hide this. The guide stays under Settings.">Not now</button></form>
 </div>
 {{end}}
+
+{{range .Banners}}
+<div class="card announce {{.Level}}" role="status">
+  <div class="grow">{{range .Lines}}{{.}}<br>{{end}}</div>
+  <form method="post" action="/announcements/{{.ID}}/dismiss"><button class="ghost small" aria-label="Close this announcement">✕</button></form>
+</div>
+{{end}}
+{{range .Maint}}
+<div class="card maintnote{{if .Now}} now{{end}}"><b>🔧 {{if .Now}}Maintenance now{{else}}Planned maintenance{{end}}: {{.AppNames}}</b>
+  <div class="small">{{.When}}{{with .Note}} · {{.}}{{end}}</div></div>
+{{end}}
+
 <div class="tiles">
   {{range .Tiles}}
-  <a class="tile" href="{{.URL}}">
-    <span class="dot {{.Status.State}}" title="{{.Status.Label}}"></span>
+  <a class="tile" href="/go/{{.ID}}">
+    <span class="dot {{if .Maint}}maint{{else}}{{.Status.State}}{{end}}" title="{{if .Maint}}Maintenance{{else}}{{.Status.Label}}{{end}}"></span>
     <div class="glyph">{{.Initial}}</div><div>{{.Name}}</div>
-    <div class="muted small">{{.Status.Label}}</div>
+    <div class="muted small">{{if .Maint}}🔧 Maintenance{{else}}{{.Status.Label}}{{end}}</div>
   </a>
   {{else}}
   <p class="empty">{{if .Me.IsAdmin}}No apps yet. <a href="/admin/apps">Add the apps you host</a>.{{else}}No apps are shared with you yet.{{end}}</p>
   {{end}}
 </div>
+<p class="muted small homelinks"><a href="/status">Something not working? Check the status page</a> · <a href="/requests">Ask for something</a></p>
+
+{{if or .HasWidgets .Wake .WiFi}}
+<div class="widgets" id="widgets"{{if .Me.IsAdmin}} data-live="1"{{end}}>
+  {{template "widgets" .}}
+  {{with .Wake}}
+  <section class="card widget">
+    <h2>Wake up</h2>
+    {{range .}}<form method="post" action="/admin/devices/{{.MAC}}/wake" class="wakerow"><input type="hidden" name="back" value="/">
+      <span class="grow">{{.Label}}<span class="muted small"> · {{if lt (since .LastSeen) 720}}awake{{else}}asleep or off{{end}}</span></span><button class="small">⏻ Wake</button></form>{{end}}
+  </section>
+  {{end}}
+  {{with .WiFi}}
+  <section class="card widget wifi">
+    <h2>Guest Wi-Fi</h2>
+    <img src="/wifi.svg" alt="QR code to join {{.SSID}}" width="160" height="160">
+    <div><b>{{.SSID}}</b>{{if ne .Security "No password"}}<div class="small">Password: <code>{{.Password}}</code></div>{{end}}
+      <div class="muted small">Point a phone's camera at the code to join.</div></div>
+  </section>
+  {{end}}
+</div>
+{{if .Me.IsAdmin}}
+<script>
+(function () {
+  var box = document.getElementById('widgets'); if (!box) return;
+  function load() {
+    fetch('/widgets', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.text() : null; }).then(function (html) {
+      if (html === null) return;
+      box.querySelectorAll('[data-w]').forEach(function (el) { el.remove(); });
+      box.insertAdjacentHTML('afterbegin', html);
+    }).catch(function () {});
+  }
+  load(); setInterval(load, 30000);
+})();
+</script>
+{{end}}
+{{end}}
+{{end}}
+
+{{define "widgets"}}
+{{with .Games}}
+<section class="card widget" data-w>
+  <h2>Game servers</h2>
+  {{range .}}
+  <div class="wrow">
+    <span class="dot {{if not .Checked}}none{{else if .Status.Up}}up{{else}}down{{end}}"></span>
+    <div class="grow"><b>{{.Name}}</b>{{with .Note}}<div class="muted small">{{.}}</div>{{end}}
+      {{if .Status.Up}}{{with .Status.Names}}<div class="muted small">Playing: {{join . ", "}}</div>{{end}}{{else if .Checked}}<div class="muted small">{{.Status.Err}}</div>{{end}}</div>
+    <span class="num">{{if .Status.Up}}{{.Status.Players}}/{{.Status.Max}}{{else}}–{{end}}</span>
+  </div>
+  {{end}}
+</section>
+{{end}}
+{{if .ShowHome}}
+<section class="card widget" data-w>
+  <h2>Who's home</h2>
+  {{range .Home}}<div class="wrow"><span class="meavatar" aria-hidden="true">{{initial .Name}}</span><div class="grow"><b>{{.Name}}</b><div class="muted small">{{join .Devices ", "}}</div></div></div>
+  {{else}}<p class="muted small">Nobody's phone is on the network right now. (Give devices an owner on the Network page.)</p>{{end}}
+</section>
+{{end}}
+{{range .Playing}}
+<section class="card widget" data-w>
+  <h2>Now playing on {{.App}}</h2>
+  {{with .Err}}<p class="muted small">{{.}}</p>{{end}}
+  {{range .Items}}
+  <div class="wrow"><span aria-hidden="true">{{if .Paused}}⏸{{else}}▶{{end}}</span>
+    <div class="grow"><b>{{.Title}}</b>{{with .Sub}} <span class="small">{{.}}</span>{{end}}<div class="muted small">{{.User}} on {{.Device}}</div>
+      <div class="wbar" aria-hidden="true"><i style="width: {{.Pct}}%"></i></div></div></div>
+  {{else}}{{if not .Err}}<p class="muted small">Nothing playing.</p>{{end}}{{end}}
+</section>
+{{end}}
+{{range .Downloads}}
+<section class="card widget" data-w>
+  <h2>Downloads on {{.App}}{{with .Speed}} <span class="muted small">· {{.}}</span>{{end}}</h2>
+  {{with .Err}}<p class="muted small">{{.}}</p>{{end}}
+  {{range .Items}}
+  <div class="wrow"><div class="grow"><div class="ellip" title="{{.Name}}">{{.Name}}</div>
+    <div class="wbar" aria-hidden="true"><i style="width: {{.Pct}}%"></i></div></div>
+    <span class="num small">{{.Pct}}%{{with .Left}}<br><span class="muted">{{.}}</span>{{end}}</span></div>
+  {{else}}{{if not .Err}}<p class="muted small">Nothing downloading.</p>{{end}}{{end}}
+</section>
+{{end}}
 {{end}}

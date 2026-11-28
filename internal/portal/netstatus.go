@@ -113,6 +113,9 @@ func (s *Server) checkNet(ctx context.Context) {
 		action := map[string]string{"online": "Internet came back", "no-internet": "Internet went down", "offline": "Lost the connection to the router"}[n.State]
 		s.audit.add(auditEntry{User: "postern", Area: "network", Action: action, Detail: n.Detail, OK: n.State == "online"})
 	}
+	if prev.State != n.State && n.State != "checking" {
+		s.netChanged(prev.State, n.State, n.Checked)
+	}
 }
 
 // routerAddr is the default gateway: from the routing table on Linux, or the

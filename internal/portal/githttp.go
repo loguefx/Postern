@@ -120,11 +120,16 @@ func (s *Server) gitUser(r *http.Request) *user {
 	sum := sha256.Sum256([]byte(uid + "\x00" + pass))
 	key := hex.EncodeToString(sum[:])
 	if exp, ok := s.gitAuth.Load(key); !ok || time.Now().After(exp.(time.Time)) {
+		if _, locked := s.locks.locked(uid, clientIP(r), time.Now()); locked {
+			return nil
+		}
 		if err := s.Pw.CheckPassword(s.userDN(uid), pass); err != nil {
 			log.Printf("git: sign-in failed for %q from %s", uid, clientIP(r))
+			s.signInFailed(uid, clientIP(r), "git over HTTPS")
 			time.Sleep(400 * time.Millisecond)
 			return nil
 		}
+		s.locks.succeed(uid)
 		s.gitAuth.Store(key, time.Now().Add(time.Minute))
 	}
 	return s.loadUser(r.Context(), uid)

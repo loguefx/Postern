@@ -1,0 +1,38 @@
+{{define "title"}}Open ports · Postern{{end}}
+{{define "content"}}
+<div class="pagehead2">
+  <div class="grow"><h1>What's open to the internet</h1>
+    <p class="muted">The ports your router forwards from the internet into your home, read from the router over UPnP. Postern then connects to each one from inside to see what answers. Nothing is sent to an outside service.</p></div>
+  <form method="post" action="/admin/exposure/scan"><button>Check again</button></form>
+</div>
+{{if .Checked.IsZero}}
+<p class="note">Checking your router… reload in a minute.</p>
+{{else}}
+<div class="tiles4">
+  <div class="stat"><span class="big">{{len .Forwards}}</span><span class="muted small">port forward{{if ne (len .Forwards) 1}}s{{end}}</span></div>
+  <div class="stat"><span class="big">{{.High}}</span><span class="muted small">to close</span></div>
+  <div class="stat"><span class="big small-big">{{with .Public}}{{.}}{{else}}–{{end}}</span><span class="muted small">your public address</span></div>
+  <div class="stat"><span class="big small-big">{{with .Router}}{{.}}{{else}}–{{end}}</span><span class="muted small">router, checked {{ago .Checked}}</span></div>
+</div>
+{{with .Err}}<p class="flash err">{{.}}</p>{{end}}
+
+<section class="card gap">
+  <table class="list">
+    <thead><tr><th>From the internet</th><th>Goes to</th><th>What answers</th><th>What to do</th></tr></thead>
+    <tbody>
+    {{range .Forwards}}
+      <tr class="risk-{{.Risk}}{{if not .Enabled}} muted{{end}}">
+        <td class="nowrap"><b>{{.Protocol}} {{.External}}</b>{{if not .Enabled}} <span class="chip">off</span>{{end}}{{with .Desc}}<div class="muted small">“{{.}}”</div>{{end}}{{if .Lease}}<div class="muted small">expires on its own</div>{{end}}</td>
+        <td>{{.Device}}<div class="muted small">{{.Client}}:{{.Internal}}</div></td>
+        <td class="small">{{.Answer}}</td>
+        <td class="small"><span class="chip {{if eq .Risk "high"}}bad{{else if eq .Risk "medium"}}warn{{else}}ok{{end}}">{{if eq .Risk "high"}}Close it{{else if eq .Risk "medium"}}Check it{{else}}Probably fine{{end}}</span> {{.Advice}}</td>
+      </tr>
+    {{else}}
+      <tr><td colspan="4">{{if .Err}}–{{else}}✓ Your router isn't forwarding any ports over UPnP.{{end}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  <p class="muted small gap">Forwards you typed into your router's own settings page often don't show up over UPnP, so check there too. To close a port, remove its forward in the router, or turn off UPnP if you don't need games and apps to open ports on their own.{{if .NATPMP}} Your router also lets apps open ports with NAT-PMP, which can't be listed.{{end}}</p>
+</section>
+{{end}}
+{{end}}

@@ -96,6 +96,13 @@ func main() {
 		smp := history.Sample{T: s.Checked.Unix(), S: string(s.State), Ms: s.Latency.Milliseconds(), Code: s.Code}
 		if s.State == health.Down || s.State == health.Degraded {
 			smp.Note = s.Detail
+			// Planned maintenance: down on purpose, not an outage.
+			if v := st.View(); v.InMaintenance(id, s.Checked) != nil {
+				smp.S, smp.Note = history.Maint, "Planned maintenance"
+				if m := v.InMaintenance(id, s.Checked); m.Note != "" {
+					smp.Note += ": " + m.Note
+				}
+			}
 		}
 		if err := hist.Append(id, smp); err != nil {
 			log.Printf("history: %v", err)
@@ -192,6 +199,14 @@ func main() {
 	go srv.RunMirrors(ctx)
 	go srv.RunBackups(ctx)
 	go srv.RunNetCheck(ctx)
+	go srv.RunVendors(ctx)
+	go srv.RunGames(ctx)
+	go srv.RunExpiry(ctx)
+	go srv.RunExposure(ctx)
+	go srv.RunSpeedTests(ctx)
+	go srv.RunAgentWatch(ctx)
+	go srv.RunWeeklyReport(ctx)
+	go srv.RunLaunchSaver(ctx.Done())
 	if sshSrv != nil {
 		sshSrv.Authorize, sshSrv.AfterPush = srv.SSHAuthorize, srv.SSHAfterPush
 	}

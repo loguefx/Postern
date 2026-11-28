@@ -1,0 +1,86 @@
+{{define "title"}}{{.S.Name}} · Postern{{end}}
+{{define "content"}}
+<p><a href="/admin/servers">← Servers</a></p>
+<h1>{{.S.Name}}</h1>
+{{with .Token}}
+<section class="card highlight">
+  <h2>Install the agent</h2>
+  <p>Run this on the server (it asks for sudo). It installs <code>postern-agent</code> as a service that starts with the server.</p>
+  <div class="copyrow"><code id="installcmd">curl -fsSL {{$.Base}}/agent/install.sh | sudo sh -s -- {{.}}</code><button type="button" data-copy="installcmd">Copy</button></div>
+  <p class="muted small">This token is shown only once. Lost it? Make a new one below; the old one stops working. To watch backups, edit <code>/etc/postern-agent.yaml</code> on the server afterwards and run <code>sudo systemctl restart postern-agent</code>.</p>
+  <details><summary>Install by hand instead</summary>
+    <ol class="small">
+      <li>Download <a href="/agent/postern-agent?arch=amd64">postern-agent for x86-64</a> or <a href="/agent/postern-agent?arch=arm64">for ARM</a> to <code>/usr/local/bin/postern-agent</code> and make it executable.</li>
+      <li>Create <code>/etc/postern-agent.yaml</code> with <code>postern: {{$.Base}}</code> and <code>token: {{.}}</code>.</li>
+      <li>Run <code>postern-agent -config /etc/postern-agent.yaml</code> as root (a systemd service is best). <code>-once</code> prints one report to check it works.</li>
+    </ol>
+  </details>
+</section>
+{{end}}
+
+{{with .S.Report}}
+<p class="muted">{{.Host}} · {{.OS}} · kernel {{.Kernel}} · up {{uptime .Uptime}} · reported {{ago $.S.Received}}{{with $.S.From}} from {{.}}{{end}}</p>
+{{range $.S.Problems}}<p class="flash {{if eq .Level "critical"}}err{{else}}warnflash{{end}}">{{.Text}}</p>{{end}}
+<div class="tiles4">
+  <div class="stat"><span class="big">{{.CPUPct}}%</span><span class="muted small">CPU busy · load {{printf "%.2f" (index .Load 0)}} on {{.CPUs}} cores</span></div>
+  <div class="stat"><span class="big">{{$.S.MemPct}}%</span><span class="muted small">memory used of {{size64 .MemTotal}}</span></div>
+  <div class="stat"><span class="big">{{with $.S.TopTemp}}{{printf "%.0f" .C}} °C{{else}}–{{end}}</span><span class="muted small">{{with $.S.TopTemp}}{{.Name}}{{else}}no sensors{{end}}</span></div>
+  <div class="stat"><span class="big">{{len .Containers}}</span><span class="muted small">containers{{if $.S.Updates}}, <a href="/admin/apps/updates">{{$.S.Updates}} updates</a>{{end}}</span></div>
+</div>
+
+<div class="cols gap">
+  <section class="card">
+    <h2>Disks</h2>
+    {{range .Disks}}
+    <div class="diskrow"><div class="grow"><b>{{.Mount}}</b> <span class="muted small">{{.Dev}} · {{.FS}}</span>
+      <div class="wbar {{if ge .Pct 90}}bad{{end}}" aria-hidden="true"><i style="width: {{.Pct}}%"></i></div></div>
+      <span class="num small">{{.Pct}}%<br><span class="muted">{{size64 .Used}} / {{size64 .Total}}</span></span></div>
+    {{else}}<p class="muted">No disks reported.</p>{{end}}
+
+    <h2 class="gap">Drive health</h2>
+    {{range .Drives}}
+    <div class="wrow"><span class="dot {{if .Err}}none{{else if .Warning}}down{{else}}up{{end}}"></span>
+      <div class="grow"><b>{{.Dev}}</b> {{.Model}}{{with .Warning}}<div class="bad small">{{.}}</div>{{end}}{{with .Err}}<div class="muted small">{{.}}</div>{{end}}
+        <div class="muted small">{{if .TempC}}{{.TempC}} °C · {{end}}{{if .Hours}}{{.Hours}} hours on{{end}}{{if .Realloc}} · {{.Realloc}} reallocated{{end}}{{if .Wear}} · {{.Wear}}% worn{{end}}</div></div></div>
+    {{else}}<p class="muted small">No drive health. Install <code>smartmontools</code> on the server and run the agent as root.</p>{{end}}
+
+    <h2 class="gap">Temperatures</h2>
+    {{range .Temps}}<div class="wrow small"><span class="grow">{{.Name}}</span><span class="num">{{printf "%.0f" .C}} °C</span></div>{{else}}<p class="muted small">No sensors reported.</p>{{end}}
+  </section>
+  <section class="card">
+    <h2>Backups</h2>
+    {{range .Backups}}
+    <div class="wrow"><span class="dot {{if .Err}}down{{else if gt (since .Last) (hoursToSec $.S.BackupWarn)}}slow{{else}}up{{end}}"></span>
+      <div class="grow"><b>{{.Name}}</b> <span class="muted small">{{.Kind}}</span>
+        <div class="small">{{if .Err}}<span class="bad">{{.Err}}</span>{{else}}Last backup {{ago .Last}} <span class="muted">({{when .Last}})</span>{{end}}</div>
+        {{with .Detail}}<div class="muted small ellip">{{.}}</div>{{end}}</div></div>
+    {{else}}<p class="muted small">No backups configured. Add them to <code>/etc/postern-agent.yaml</code> on the server (restic, borg, or a folder) and restart the agent.</p>{{end}}
+
+    <h2 class="gap">Containers</h2>
+    <table class="list small"><tbody>
+    {{range .Containers}}<tr><td><span class="dot {{if eq .State "running"}}up{{else}}none{{end}}"></span> <b>{{.Name}}</b><div class="muted ellip">{{.Image}}</div></td>
+      <td class="nowrap">{{.Status}}</td><td>{{with .Update}}{{if .Available}}<span class="chip warn">update</span>{{end}}{{end}}</td></tr>
+    {{else}}<tr><td class="muted">No containers (or the agent can't read Docker).</td></tr>{{end}}
+    </tbody></table>
+    {{with .Problems}}<p class="muted small gap">The agent couldn't: {{join . "; "}}</p>{{end}}
+  </section>
+</div>
+{{else}}
+{{if not .Token}}<p class="note">Waiting for the agent to report. If you lost the install command, make a new token below.</p>{{end}}
+{{end}}
+
+<section class="card gap">
+  <h2>Settings</h2>
+  <form method="post" action="/admin/servers/{{.S.ID}}" class="inline-fields">
+    <label>Name<input name="name" maxlength="40" value="{{.S.Name}}"></label>
+    <label>Warn when a disk is<input type="number" name="disk_pct" min="50" max="99" value="{{.S.DiskWarn}}"> % full</label>
+    <label>…or hotter than<input type="number" name="temp_c" min="40" max="110" value="{{.S.TempWarn}}"> °C</label>
+    <label>…or the last backup is older than<input type="number" name="backup_hours" min="1" max="1440" value="{{hours64 .S.BackupWarn}}"> hours</label>
+    <button class="primary small">Save</button>
+  </form>
+  <div class="actions left gap">
+    <form method="post" action="/admin/servers/{{.S.ID}}/token" data-confirm="Make a new token? The agent stops reporting until you install it with the new one."><button class="small">New token / install command</button></form>
+    <form method="post" action="/admin/servers/{{.S.ID}}/delete" data-confirm="Remove {{.S.Name}} from Postern?"><button class="small link">Remove this server</button></form>
+  </div>
+</section>
+{{end}}

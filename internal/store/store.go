@@ -26,6 +26,13 @@ type App struct {
 	// ServiceLogin is the directory account this app signs in with, if you made one.
 	ServiceLogin string    `json:"service_login,omitempty"`
 	Created      time.Time `json:"created"`
+	// Public: shown on the status page anyone can open without signing in.
+	Public bool `json:"public,omitempty"`
+	// Widget: how Postern reads the app for home page widgets (now playing,
+	// downloads). Kind says which API; the key or login is kept here.
+	WidgetKind string `json:"widget_kind,omitempty"` // jellyfin, qbittorrent, sabnzbd
+	APIKey     string `json:"api_key,omitempty"`
+	APIUser    string `json:"api_user,omitempty"`
 }
 
 // Policy is what a device category may do on the network.
@@ -85,6 +92,12 @@ type Device struct {
 	Zone string `json:"zone,omitempty"`
 	// OnlySee, if set, limits which devices (by MAC) this one may reach at home.
 	OnlySee []string `json:"only_see,omitempty"`
+	// Vendor is the maker, from the first half of the MAC address.
+	Vendor string `json:"vendor,omitempty"`
+	// Wake shows a Wake-on-LAN button on the home page (for admins).
+	Wake bool `json:"wake,omitempty"`
+	// Allowed: an admin looked at this device and said it belongs here.
+	Allowed bool `json:"allowed,omitempty"`
 }
 
 func (d Device) Label() string {
@@ -93,6 +106,8 @@ func (d Device) Label() string {
 		return d.Name
 	case d.Hostname != "":
 		return d.Hostname
+	case d.Vendor != "":
+		return d.Vendor + " device"
 	}
 	return d.IP
 }
@@ -111,6 +126,17 @@ type State struct {
 	// Zones are your networks (VLANs); ZoneLinks say which may reach which.
 	Zones     []Zone     `json:"zones,omitempty"`
 	ZoneLinks []ZoneLink `json:"zone_links,omitempty"`
+
+	Announcements []Announcement      `json:"announcements,omitempty"`
+	Dismissed     map[string][]string `json:"dismissed,omitempty"` // user -> announcement ids
+	Requests      []Request           `json:"requests,omitempty"`
+	Maintenance   []Maintenance       `json:"maintenance,omitempty"`
+	GameServers   []GameServer        `json:"game_servers,omitempty"`
+	Agents        []AgentServer       `json:"agents,omitempty"`
+	GuestWiFi     GuestWiFi           `json:"guest_wifi"`
+	Report        WeeklyReport        `json:"report"`
+	Widgets       Widgets             `json:"widgets"`
+	Watch         Watch               `json:"watch"`
 
 	Features Features `json:"features"`
 	Backup   Backup   `json:"backup"`

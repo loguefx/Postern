@@ -1,0 +1,47 @@
+{{define "title"}}Requests · Postern{{end}}
+{{define "content"}}
+<div class="cols">
+  <section>
+    <h1>Requests</h1>
+    <p class="muted">{{if .Me.IsAdmin}}What people have asked for. Answer, then mark it done or declined; they get an email if they have an address.{{else}}Ask for a movie, an account, or help. You'll see the answer here.{{end}}</p>
+    <h2>Open{{with .Open}} ({{len .}}){{end}}</h2>
+    {{range .Open}}{{template "reqcard" dict "R" . "Me" $.Me}}{{else}}<p class="muted">Nothing open.</p>{{end}}
+    {{if .Closed}}
+    <h2 class="gap">Answered</h2>
+    {{range .Closed}}{{template "reqcard" dict "R" . "Me" $.Me}}{{end}}
+    {{end}}
+  </section>
+  <section class="card">
+    <h2>New request</h2>
+    <form method="post" action="/requests">
+      <label>What is it?<select name="kind">{{range .Kinds}}<option value="{{.ID}}"{{if eq $.Kind .ID}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <label>Details<textarea name="text" rows="5" maxlength="2000" required placeholder="The Bear, season 3. Or: I can't sign in to Immich."></textarea></label>
+      <button class="primary">Send</button>
+    </form>
+  </section>
+</div>
+{{end}}
+
+{{define "reqcard"}}{{$r := .R}}
+<div class="card reqcard {{$r.Status}}">
+  <div class="reqhead">
+    <span class="chip{{if eq $r.Status "done"}} ok{{else if eq $r.Status "declined"}} bad{{end}}">{{if eq $r.Status "open"}}Open{{else if eq $r.Status "done"}}Done ✓{{else}}Declined{{end}}</span>
+    <b>{{requestKind $r.Kind}}</b>
+    <span class="muted small">{{if $.Me.IsAdmin}}{{$r.ByName}} · {{end}}{{ago $r.Created}}</span>
+  </div>
+  <p class="reqtext">{{range nl2br $r.Text}}{{.}}<br>{{end}}</p>
+  {{with $r.Reply}}<div class="reqreply"><b>{{$r.RepliedName}}:</b> {{range nl2br .}}{{.}}<br>{{end}}</div>{{end}}
+  {{if $.Me.IsAdmin}}
+  <form method="post" action="/requests/{{$r.ID}}" class="reqform">
+    <textarea name="reply" rows="2" maxlength="2000" placeholder="Reply (optional)"></textarea>
+    <div class="actions left">
+      {{if eq $r.Status "open"}}<button name="action" value="done" class="primary small">Done</button><button name="action" value="declined" class="small">Decline</button><button name="action" value="reply" class="small">Just reply</button>
+      {{else}}<button name="action" value="reopen" class="small">Reopen</button><button name="action" value="reply" class="small">Reply</button>{{end}}
+      <button name="action" value="cancel" class="small link" formnovalidate>Delete</button>
+    </div>
+  </form>
+  {{else if and $r.Mine (eq $r.Status "open")}}
+  <form method="post" action="/requests/{{$r.ID}}"><button name="action" value="cancel" class="small link">Cancel this request</button></form>
+  {{end}}
+</div>
+{{end}}

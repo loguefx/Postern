@@ -307,7 +307,7 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, u *user) {
 	}
 	s.render(w, r, u, http.StatusOK, "audit.html", map[string]any{
 		"Entries": all, "More": more, "Users": s.audit.users(), "Areas": auditAreas,
-		"User": who, "Area": area, "Q": text,
+		"User": who, "Area": area, "Q": text, "Locks": s.locks.list(time.Now()),
 	})
 }
 
@@ -332,4 +332,15 @@ func cell(s string) string {
 		return "'" + s
 	}
 	return s
+}
+
+// since returns entries at or after t, oldest first.
+func (a *auditLog) since(t time.Time) []auditEntry {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	i := len(a.entries)
+	for i > 0 && !a.entries[i-1].At.Before(t) {
+		i--
+	}
+	return append([]auditEntry(nil), a.entries[i:]...)
 }

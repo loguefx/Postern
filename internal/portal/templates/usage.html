@@ -1,0 +1,40 @@
+{{define "title"}}Your usage · Postern{{end}}
+{{define "content"}}
+<p><a href="/account">← Your account</a></p>
+<h1>Your usage</h1>
+<p class="muted">What Postern knows about you: your devices, how much they're used, the apps you open and where you signed in. Only you and the admins can see this.</p>
+
+<section class="card">
+  <h2>Your devices</h2>
+  {{range .Devices}}
+  <div class="usagedev">
+    <div class="grow"><b>{{.Label}}</b> <span class="muted small">{{.IP}}{{with .Vendor}} · {{.}}{{end}} · last seen {{ago .LastSeen}}</span>
+      {{if $.DNSOn}}<div class="small">In use about <b>{{.TodayHrs}} h</b> today, {{.WeekHrs}} h this week · {{num .Week}} lookups</div>{{end}}</div>
+    {{if $.DNSOn}}<div class="minibars" aria-label="Hours in use per day, last 7 days">{{range .Days}}<span title="{{.Label}}: {{.Hours}} h"><i style="height: {{.H}}%"></i><small>{{.Label}}</small></span>{{end}}</div>{{end}}
+  </div>
+  {{else}}
+  <p class="muted">No devices are marked as yours. Signing in to Postern from a phone or laptop tells Postern it's yours; an admin can also set the owner.</p>
+  {{end}}
+  {{if $.DNSOn}}<p class="muted small">"In use" counts hours with steady activity. It's a rough guide: an app updating in the background can count too.</p>{{end}}
+</section>
+
+<div class="cols gap">
+  <section class="card">
+    <h2>Apps you opened (30 days)</h2>
+    {{range .Opened}}<div class="wrow"><span class="grow">{{.Name}}</span><span class="num">{{.Opens}}×</span></div>
+    {{else}}<p class="muted small">None from the home page yet.</p>{{end}}
+    {{with .ViaApps}}
+    <h2 class="gap">Apps you signed in to with your Postern account</h2>
+    {{range .}}<div class="wrow"><span class="grow">{{.App}}</span><span class="muted small">{{ago .Last}}</span></div>{{end}}
+    {{end}}
+  </section>
+  <section class="card">
+    <h2>Sign-ins to Postern (30 days)</h2>
+    <table class="list small"><tbody>
+    {{range .Signins}}<tr><td>{{if .OK}}✓{{else}}✕{{end}} {{.Action}}</td><td class="muted">{{.IP}}</td><td class="muted nowrap">{{when .At}}</td></tr>
+    {{else}}<tr><td class="muted">Nothing recorded.</td></tr>{{end}}
+    </tbody></table>
+    <p class="muted small">If you see a sign-in that wasn't you, change your password and tell an admin.</p>
+  </section>
+</div>
+{{end}}

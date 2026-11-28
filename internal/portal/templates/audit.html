@@ -8,6 +8,16 @@
   <a class="button small" href="/admin/settings/activity.csv" download>Download as CSV</a>
 </div>
 
+{{if .Locks}}
+<section class="card warnbox">
+  <h2>🔒 Locked after wrong passwords</h2>
+  <table class="list"><tbody>
+  {{range .Locks}}<tr><td>{{.What}}</td><td class="small muted">until {{when .Until}}</td>
+    <td class="actions"><form method="post" action="/admin/settings/unlock"><input type="hidden" name="key" value="{{.Key}}"><button class="small">Unlock now</button></form></td></tr>{{end}}
+  </tbody></table>
+</section>
+{{end}}
+
 <form method="get" class="card auditfilter">
   <label>Who<select name="user" onchange="this.form.submit()">
     <option value="">Everyone</option>

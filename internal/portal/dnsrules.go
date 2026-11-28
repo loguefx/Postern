@@ -242,13 +242,6 @@ func (s *Server) DNSQuery(q dns.Query) {
 		URL:  s.link("/admin/traffic/device/" + q.Client)})
 }
 
-// NewDevice is called when the network scan finds a device for the first time.
-func (s *Server) NewDevice(d store.Device) {
-	s.notify(notify.Message{Kind: "new_device", Tags: "new", Title: "New device on your network: " + d.Label(),
-		Body: fmt.Sprintf("%s (%s) joined. Give it a name and a category in Postern.", d.Label(), d.IP),
-		URL:  s.link("/admin/devices/" + d.MAC)})
-}
-
 // ---- pause ----
 
 func pauseUntil(choice string, now time.Time) (time.Time, string) {

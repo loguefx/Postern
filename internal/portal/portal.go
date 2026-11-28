@@ -83,6 +83,15 @@ type Server struct {
 	audit      *auditLog
 	backupMu   sync.Mutex
 	net        netState
+
+	launches *launchLog
+	locks    *lockouts
+	vendors  vendors
+	games    gameState
+	widgets  widgetCache
+	isp      *ispLog
+	agents   agentState
+	watch    watchState
 }
 
 type applyResult struct {
@@ -121,7 +130,8 @@ func ago(t time.Time) string {
 }
 
 func New(cfg *config.Config, deps Deps) (*Server, error) {
-	s := &Server{cfg: cfg, Deps: deps, pages: map[string]*template.Template{}, audit: openAudit(cfg.Server.DataDir)}
+	s := &Server{cfg: cfg, Deps: deps, pages: map[string]*template.Template{}, audit: openAudit(cfg.Server.DataDir),
+		launches: openLaunches(cfg.Server.DataDir), locks: newLockouts(), isp: openISP(cfg.Server.DataDir)}
 	files, err := fs.Glob(assets, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -155,7 +165,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /logout", s.logout)
 	mux.HandleFunc("GET /invite/{token}", s.invitePage)
 	mux.HandleFunc("POST /invite/{token}", s.inviteSubmit)
-	mux.HandleFunc("GET /{$}", s.signedIn(s.launcher))
 
 	mux.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/people", http.StatusFound)
@@ -214,6 +223,13 @@ func (s *Server) Handler() http.Handler {
 	s.mapRoutes(mux)
 	s.opsRoutes(mux)
 	s.trafficRoutes(mux)
+	s.communityRoutes(mux)
+	s.statusRoutes(mux)
+	s.deviceExtraRoutes(mux)
+	s.gameRoutes(mux)
+	s.homeRoutes(mux)
+	s.extrasRoutes(mux)
+	mux.HandleFunc("POST /admin/settings/unlock", s.admin(s.unlockSubmit))
 	mux.HandleFunc("/git/", s.gitHTTP)
 
 	// Rejects cross-site form posts (CSRF) using Sec-Fetch-Site / Origin.
@@ -402,6 +418,7 @@ func (s *Server) admin(h userHandler) http.HandlerFunc {
 type tile struct {
 	ID, Name, URL, Initial string
 	Status                 health.Status
+	Maint                  bool // down during planned maintenance
 }
 
 func (s *Server) tileFor(a store.App) tile {
@@ -422,17 +439,6 @@ func canSee(u *user, a store.App) bool {
 		}
 	}
 	return false
-}
-
-func (s *Server) launcher(w http.ResponseWriter, r *http.Request, u *user) {
-	var tiles []tile
-	for _, a := range s.Store.View().Apps {
-		if canSee(u, a) {
-			tiles = append(tiles, s.tileFor(a))
-		}
-	}
-	sort.Slice(tiles, func(i, j int) bool { return strings.ToLower(tiles[i].Name) < strings.ToLower(tiles[j].Name) })
-	s.render(w, r, u, http.StatusOK, "launcher.html", map[string]any{"Tiles": tiles, "Welcome": s.welcomeBanner(u)})
 }
 
 // ---- rendering & flash messages ----
@@ -513,15 +519,19 @@ func section(p string) string {
 	switch {
 	case strings.HasPrefix(p, "/admin/people"), strings.HasPrefix(p, "/admin/groups"), strings.HasPrefix(p, "/admin/invites"):
 		return "people"
-	case strings.HasPrefix(p, "/admin/apps"):
+	case strings.HasPrefix(p, "/admin/apps"), strings.HasPrefix(p, "/admin/servers"):
 		return "apps"
 	case strings.HasPrefix(p, "/admin/network"), strings.HasPrefix(p, "/admin/devices"), strings.HasPrefix(p, "/admin/firewall"),
-		strings.HasPrefix(p, "/admin/traffic"):
+		strings.HasPrefix(p, "/admin/traffic"), strings.HasPrefix(p, "/admin/internet"), strings.HasPrefix(p, "/admin/exposure"):
 		return "network"
 	case p == "/code" || strings.HasPrefix(p, "/code/"):
 		return "code"
 	case strings.HasPrefix(p, "/admin/settings"), strings.HasPrefix(p, "/admin/welcome"):
 		return "settings"
+	case p == "/status":
+		return "status"
+	case p == "/requests":
+		return "requests"
 	case strings.HasPrefix(p, "/account"):
 		return "account"
 	}

@@ -17,6 +17,8 @@
     <nav class="mainnav" aria-label="Main">
       <a href="/"{{if eq $.Section "home"}} aria-current="page"{{end}}>Home</a>
       <a href="/code"{{if eq $.Section "code"}} aria-current="page"{{end}}>Code</a>
+      <a href="/status"{{if eq $.Section "status"}} aria-current="page"{{end}}>Status</a>
+      <a href="/requests"{{if eq $.Section "requests"}} aria-current="page"{{end}}>Requests</a>
       {{if .IsAdmin}}
       <a href="/admin/people"{{if eq $.Section "people"}} aria-current="page"{{end}}>Users</a>
       <a href="/admin/apps"{{if eq $.Section "apps"}} aria-current="page"{{end}}>Apps</a>
@@ -40,9 +42,21 @@
     <a href="/admin/invites"{{if eq .Path "/admin/invites"}} aria-current="page"{{end}}>Invites</a>
     <span class="hint">Who has an account, and which apps they can use</span>
   </nav>
+  {{else if eq .Section "apps"}}
+  <nav class="sub wrap" aria-label="Apps">
+    <a href="/admin/apps"{{if appsTab .Path}} aria-current="page"{{end}}>Apps</a>
+    <a href="/admin/servers"{{if hasPrefix .Path "/admin/servers"}} aria-current="page"{{end}}>Servers</a>
+    <a href="/admin/apps/updates"{{if eq .Path "/admin/apps/updates"}} aria-current="page"{{end}}>Updates</a>
+    <a href="/admin/apps/maintenance"{{if eq .Path "/admin/apps/maintenance"}} aria-current="page"{{end}}>Maintenance</a>
+    <a href="/admin/apps/expiry"{{if eq .Path "/admin/apps/expiry"}} aria-current="page"{{end}}>Certificates</a>
+    <a href="/admin/apps/games"{{if eq .Path "/admin/apps/games"}} aria-current="page"{{end}}>Game servers</a>
+    <span class="hint">What you host, and the machines it runs on</span>
+  </nav>
   {{else if eq .Section "settings"}}
   <nav class="sub wrap" aria-label="Settings">
     <a href="/admin/settings"{{if eq .Path "/admin/settings"}} aria-current="page"{{end}}>General</a>
+    <a href="/admin/settings/home"{{if or (eq .Path "/admin/settings/home") (eq .Path "/admin/settings/report")}} aria-current="page"{{end}}>Home page &amp; reports</a>
+    <a href="/admin/settings/announcements"{{if eq .Path "/admin/settings/announcements"}} aria-current="page"{{end}}>Announcements</a>
     <a href="/admin/settings/backup"{{if eq .Path "/admin/settings/backup"}} aria-current="page"{{end}}>Backups</a>
     <a href="/admin/settings/activity"{{if eq .Path "/admin/settings/activity"}} aria-current="page"{{end}}>Activity log</a>
     <a href="/admin/welcome"{{if eq .Path "/admin/welcome"}} aria-current="page"{{end}}>Setup guide</a>
@@ -54,6 +68,8 @@
     <a href="/admin/network/map"{{if hasPrefix .Path "/admin/network/map"}} aria-current="page"{{end}}>Map</a>
     <a href="/admin/traffic"{{if hasPrefix .Path "/admin/traffic"}} aria-current="page"{{end}}>Traffic</a>
     <a href="/admin/firewall"{{if eq .Path "/admin/firewall"}} aria-current="page"{{end}}>Firewall</a>
+    <a href="/admin/internet"{{if eq .Path "/admin/internet"}} aria-current="page"{{end}}>Internet</a>
+    <a href="/admin/exposure"{{if eq .Path "/admin/exposure"}} aria-current="page"{{end}}>Open ports</a>
     <span class="hint">What's on your network, and what it may reach</span>
   </nav>
   {{end}}

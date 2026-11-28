@@ -12,4 +12,5 @@ require (
 require (
 	github.com/Azure/go-ntlmssp v0.0.0-20221128193559-754e69321358 // indirect
 	github.com/google/uuid v1.6.0 // indirect
+	rsc.io/qr v0.2.0 // indirect
 )

@@ -1,0 +1,39 @@
+{{define "title"}}Maintenance · Postern{{end}}
+{{define "content"}}
+<div class="cols">
+  <section>
+    <h1>Planned maintenance</h1>
+    <p class="muted">Tell people when an app will be down on purpose, like "Jellyfin down for updates, 8–9pm". They see a notice on their home page and the status page, and checks during that time don't count as outages.</p>
+    <h2>Now and coming up</h2>
+    <table class="list">
+      <thead><tr><th>When</th><th>Apps</th><th>Note</th><th></th></tr></thead>
+      <tbody>
+      {{range .Upcoming}}
+        <tr><td class="nowrap">{{.When}}{{if .Now}} <span class="chip warn">now</span>{{end}}</td><td>{{.AppNames}}</td><td class="small">{{.Note}}</td>
+          <td class="actions"><form method="post" action="/admin/apps/maintenance/{{.ID}}/end"><button class="small link">{{if .Now}}End now{{else}}Cancel{{end}}</button></form></td></tr>
+      {{else}}
+        <tr><td colspan="4" class="muted">Nothing planned.</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{if .Past}}
+    <h2 class="gap">Earlier</h2>
+    <table class="list">
+      <tbody>{{range .Past}}<tr><td class="nowrap muted">{{.When}}</td><td>{{.AppNames}}</td><td class="small muted">{{.Note}}</td></tr>{{end}}</tbody>
+    </table>
+    {{end}}
+  </section>
+  <section class="card">
+    <h2>Plan maintenance</h2>
+    <form method="post" action="/admin/apps/maintenance">
+      <label>From<input type="datetime-local" name="from" value="{{.FromValue}}" required></label>
+      <label>To<input type="datetime-local" name="to" value="{{.ToValue}}" required></label>
+      <fieldset><legend>Apps <span class="muted">(none ticked = all apps)</span></legend>
+        {{range .Apps}}<label class="check"><input type="checkbox" name="app" value="{{.ID}}"> {{.Name}}</label>{{else}}<p class="muted small">No apps yet.</p>{{end}}
+      </fieldset>
+      <label>Note <span class="muted">(shown to people)</span><input name="note" maxlength="200" placeholder="Updating to the new version"></label>
+      <button class="primary">Plan it</button>
+    </form>
+  </section>
+</div>
+{{end}}

@@ -36,12 +36,24 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	pass := r.FormValue("password")
 	next := safeNext(r.FormValue("next"))
 
+	ip := clientIP(r)
+	if until, locked := s.locks.locked(uid, ip, time.Now()); locked {
+		s.render(w, r, nil, http.StatusTooManyRequests, "login.html", map[string]any{
+			"Next": next, "Username": uid,
+			"Error": "Too many wrong passwords. Try again after " + until.Local().Format("15:04") + ", or ask an admin to unlock it.",
+		})
+		return
+	}
 	ok := validUID(uid) && !isService(uid) && pass != ""
+	if !ok && uid != "" {
+		s.signInFailed("", ip, "Postern sign-in")
+	}
 	if ok {
 		if err := s.Pw.CheckPassword(s.userDN(uid), pass); err != nil {
 			log.Printf("login failed for %q from %s", uid, r.RemoteAddr)
 			ok = false
 			s.audit.add(auditEntry{User: uid, IP: clientIP(r), Area: "sign-in", Action: "Failed to sign in", Detail: "Wrong password."})
+			s.signInFailed(uid, ip, "Postern sign-in")
 		}
 	}
 	if !ok {
@@ -51,6 +63,7 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	s.locks.succeed(uid)
 	s.Sessions.Issue(w, r, uid)
 	s.Identities.Seen(clientIP(r), uid)
 	s.audit.add(auditEntry{User: uid, IP: clientIP(r), Area: "sign-in", Action: "Signed in", OK: true})

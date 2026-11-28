@@ -1,0 +1,14 @@
+{{define "title"}}Weekly report · Postern{{end}}
+{{define "content"}}
+<p><a href="/admin/settings/home">← Home page and reports</a></p>
+<h1>{{.R.Title}}</h1>
+<p class="muted">This is what the weekly report says right now. {{if .Settings.Off}}It's turned off.{{else}}It goes out on {{index (list "Sundays" "Mondays" "Tuesdays" "Wednesdays" "Thursdays" "Fridays" "Saturdays") .Settings.Weekday}} at {{printf "%02d:00" .Settings.Hour}}.{{end}}</p>
+<section class="card {{if .R.Attention}}warnbox{{end}}">
+  <h2>{{if .R.Attention}}Needs attention{{else}}✓ Nothing needs your attention{{end}}</h2>
+  {{with .R.Attention}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+</section>
+{{range .R.Sections}}
+<section class="card gap"><h2>{{.Title}}</h2><ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul></section>
+{{end}}
+<form method="post" action="/admin/settings/report/now" class="gap"><button class="primary">Send it now</button></form>
+{{end}}

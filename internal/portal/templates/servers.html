@@ -1,0 +1,34 @@
+{{define "title"}}Servers · Postern{{end}}
+{{define "content"}}
+<div class="cols">
+  <section>
+    <h1>Servers</h1>
+    <p class="muted">Machines that run your apps. A small program, <b>postern-agent</b>, reports each one's disks, drive health, temperatures, backups and containers every minute. Postern never logs in to them.</p>
+    <table class="list">
+      <thead><tr><th>Server</th><th>Health</th><th>Disks</th><th>Updates</th></tr></thead>
+      <tbody>
+      {{range .Rows}}
+        <tr>
+          <td><a href="/admin/servers/{{.ID}}"><b>{{.Name}}</b></a>{{with .Report}}<div class="muted small">{{.Host}} · {{.OS}}</div>{{end}}</td>
+          <td>{{if not .Report}}<span class="dot none"></span> Waiting for the agent{{else}}<span class="dot {{.State}}"></span>
+            {{if .Problems}}{{(index .Problems 0).Text}}{{if gt (len .Problems) 1}} <span class="muted small">+{{sub (len .Problems) 1}} more</span>{{end}}{{else}}All good{{end}}
+            <div class="muted small">reported {{ago .Received}}</div>{{end}}</td>
+          <td class="small">{{with .Report}}{{range .Disks}}<div>{{.Mount}} <span class="{{if ge .Pct 90}}bad{{else}}muted{{end}}">{{.Pct}}%</span></div>{{end}}{{end}}</td>
+          <td>{{if .Updates}}<a href="/admin/apps/updates">{{.Updates}} available</a>{{else if .Report}}<span class="muted">–</span>{{end}}</td>
+        </tr>
+      {{else}}
+        <tr><td colspan="4" class="muted">No servers yet. Add the one your apps run on.</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </section>
+  <section class="card">
+    <h2>Add a server</h2>
+    <form method="post" action="/admin/servers">
+      <label>Name<input name="name" maxlength="40" required placeholder="App server"></label>
+      <button class="primary">Add and get the install command</button>
+    </form>
+    <p class="muted small">Works on Linux (x86-64 and ARM) with systemd. Drive health needs <code>smartmontools</code>; containers and updates need Docker.</p>
+  </section>
+</div>
+{{end}}

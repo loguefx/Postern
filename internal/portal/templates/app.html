@@ -96,6 +96,33 @@
   {{end}}
 </section>
 
+<div class="cols gap">
+<section class="card">
+  <h2>Who uses it</h2>
+  {{with .Use}}
+  <p><b>Opened {{.Opens}} time{{if ne .Opens 1}}s{{end}}</b> from Postern by {{.People}} {{if eq .People 1}}person{{else}}people{{end}} in the last 30 days.</p>
+  {{range .Top}}<div class="wrow small"><span class="grow">{{.Name}}</span><span class="num">{{.Opens}}×</span></div>{{end}}
+  {{else}}<p class="muted">Nobody has opened it from the Postern home page in the last 30 days.</p>{{end}}
+  <p class="muted small">Counts clicks on its tile, not visits by bookmark.</p>
+  <h2 class="gap">Public status page</h2>
+  <form method="post" action="/admin/apps/{{.App.ID}}/public">
+    <input type="hidden" name="public" value="{{if .App.Public}}0{{else}}1{{end}}">
+    <label class="check"><input type="checkbox" {{if .App.Public}}checked{{end}} onchange="this.form.submit()"> Show {{.App.Name}} on the <a href="/status/public">public status page</a></label>
+    <small class="muted">Anyone with the link sees its name and whether it's up, nothing else.</small>
+  </form>
+</section>
+<section class="card">
+  <h2>Home page widget</h2>
+  <p class="muted small">Show what's playing or downloading on admins' home page. Postern reads it with a key; the key stays in Postern.</p>
+  <form method="post" action="/admin/apps/{{.App.ID}}/widget">
+    <label>Widget<select name="widget_kind"><option value="">None</option>{{range .WidgetKinds}}<option value="{{.ID}}"{{if eq $.App.WidgetKind .ID}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label>Username <span class="muted">(qBittorrent only)</span><input name="api_user" value="{{.App.APIUser}}" autocomplete="off"></label>
+    <label>API key or password<input name="api_key" type="password" autocomplete="new-password" placeholder="{{if .App.APIKey}}saved, leave empty to keep{{end}}"></label>
+    <button>Save widget</button>
+  </form>
+</section>
+</div>
+
 <section class="card gap">
   <h2>Details</h2>
   <form method="post" action="/admin/apps/{{.App.ID}}">

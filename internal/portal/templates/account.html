@@ -2,7 +2,7 @@
 {{define "content"}}
 <div class="pagehead2">
   <div class="meavatar big" aria-hidden="true">{{initial .Me.Name}}</div>
-  <div><h1>{{.Me.Name}}</h1><p class="muted">Signed in as <b>{{.Me.ID}}</b>{{with .Me.Email}} · {{.}}{{end}}</p></div>
+  <div><h1>{{.Me.Name}}</h1><p class="muted">Signed in as <b>{{.Me.ID}}</b>{{with .Me.Email}} · {{.}}{{end}} · <a href="/account/usage">Your devices and usage →</a></p></div>
 </div>
 {{with .Error}}<p class="flash err" role="alert">{{.}}</p>{{end}}
 

@@ -42,6 +42,15 @@ var Kinds = []struct{ ID, Label string }{
 	{"run_failed", "A workflow fails"},
 	{"new_device", "A new device joins the network"},
 	{"blocked_threat", "A device looks up a known malware site"},
+	{"request_new", "Someone sends a request"},
+	{"request_reply", "Email people when their request is answered"},
+	{"signin_locked", "An account is locked after wrong passwords"},
+	{"server_warn", "A server needs attention (disk, temperature, backups, agent silent)"},
+	{"expiry", "A certificate or domain is about to expire"},
+	{"updates", "New versions of your apps' containers (once a day)"},
+	{"internet", "The internet goes down or comes back"},
+	{"exposed", "A new port is open to the internet"},
+	{"weekly", "The weekly report"},
 }
 
 func (s Settings) Enabled(kind string) bool { return !s.Off[kind] }
@@ -55,6 +64,20 @@ type Message struct {
 	URL   string   // where to look (absolute if a base URL is known)
 	To    []string // email addresses
 	Tags  string   // ntfy tags/emoji, e.g. "white_check_mark"
+	// Actions are buttons on the phone notification that open a page.
+	Actions []Action
+}
+
+// Action is a button on an ntfy notification.
+type Action struct{ Label, URL string }
+
+// SendEmailOnly delivers by email, skipping the shared push topic (for
+// messages meant for one person).
+func SendEmailOnly(ctx context.Context, s Settings, m Message) error {
+	if !s.Enabled(m.Kind) || !s.HasEmail() || len(m.To) == 0 {
+		return nil
+	}
+	return sendMail(s, m)
 }
 
 // Send delivers a message everywhere it's configured to go.
@@ -90,6 +113,17 @@ func sendNtfy(ctx context.Context, s Settings, m Message) error {
 	}
 	if m.Tags != "" {
 		req.Header.Set("Tags", m.Tags)
+	}
+	var acts []string
+	for i, a := range m.Actions {
+		if i == 3 { // ntfy shows at most three
+			break
+		}
+		label := strings.NewReplacer(",", " ", ";", " ").Replace(a.Label)
+		acts = append(acts, "view, "+label+", "+a.URL) // labels are ASCII
+	}
+	if len(acts) > 0 {
+		req.Header.Set("Actions", strings.Join(acts, "; "))
 	}
 	if s.NtfyToken != "" {
 		req.Header.Set("Authorization", "Bearer "+s.NtfyToken)

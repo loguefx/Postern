@@ -1,0 +1,39 @@
+{{define "title"}}Game servers · Postern{{end}}
+{{define "content"}}
+<div class="cols">
+  <section>
+    <h1>Game servers</h1>
+    <p class="muted">Postern asks each server every minute whether it's up and who's playing, and shows it on the home page of the people who may play.</p>
+    <table class="list">
+      <thead><tr><th>Server</th><th>Now</th><th>Players</th><th>Who can see it</th><th></th></tr></thead>
+      <tbody>
+      {{range .Rows}}
+        <tr>
+          <td><b>{{.Name}}</b><div class="muted small">{{.KindLabel}} · <code>{{.Address}}</code></div></td>
+          <td class="nowrap">{{if not .Checked}}<span class="dot none"></span> Checking…{{else if .Status.Up}}<span class="dot up"></span> Up{{with .Status.Version}}<div class="muted small">{{.}}</div>{{end}}{{else}}<span class="dot down"></span> Down<div class="muted small">{{.Status.Err}}</div>{{end}}</td>
+          <td>{{if and .Status.Up (or .Status.Max .Status.Players)}}{{.Status.Players}} / {{.Status.Max}}{{with .Status.Names}}<div class="muted small">{{join . ", "}}</div>{{end}}{{else}}–{{end}}</td>
+          <td class="small">{{if .GroupNames}}{{join .GroupNames ", "}}{{else}}Everyone{{end}}</td>
+          <td class="actions"><form method="post" action="/admin/apps/games/{{.ID}}/delete" data-confirm="Remove {{.Name}}?"><button class="small link">Remove</button></form></td>
+        </tr>
+      {{else}}
+        <tr><td colspan="5" class="muted">No game servers yet.</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </section>
+  <section class="card">
+    <h2>Add a game server</h2>
+    <form method="post" action="/admin/apps/games">
+      <label>Name<input name="name" maxlength="40" required placeholder="Minecraft with friends"></label>
+      <label>Game<select name="kind">{{range .Kinds}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select></label>
+      <label>Address<input name="address" required placeholder="192.168.0.20:25565" spellcheck="false">
+        <small class="muted">Leave out the port for the game's usual one. For Steam games, use the query port (often the game port + 1).</small></label>
+      <label>How to join <span class="muted">(optional, shown to players)</span><input name="note" maxlength="200" placeholder="Connect to mc.example.com"></label>
+      <fieldset><legend>Who can see it <span class="muted">(none ticked = everyone)</span></legend>
+        {{range .Groups}}<label class="check"><input type="checkbox" name="group" value="{{.ID}}"> {{.DisplayName}}</label>{{end}}
+      </fieldset>
+      <button class="primary">Add</button>
+    </form>
+  </section>
+</div>
+{{end}}
