@@ -1,0 +1,48 @@
+{{define "title"}}New pull request · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$r := .R}}
+{{template "repohead" .}}
+<h2>Open a pull request</h2>
+<p class="muted">Ask for <b>{{.Head}}</b> to be reviewed and merged into <b>{{.Base}}</b>.</p>
+<form method="get" class="compareform card">
+  <label>Merge into<select name="base" onchange="this.form.submit()">{{range $r.Branches}}<option{{if eq . $.Base}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <span class="arrow" aria-hidden="true">←</span>
+  <label>From<select name="head" onchange="this.form.submit()">{{range $r.Branches}}<option{{if eq . $.Head}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <noscript><button>Compare</button></noscript>
+</form>
+
+{{if lt (len $r.Branches) 2}}
+  <div class="card emptylist"><p><b>You need two branches.</b></p><p class="muted small">Create a branch, push some commits to it, then come back:</p>
+  <pre class="cmds">git switch -c my-change
+git commit -am "Describe the change"
+git push -u origin my-change</pre></div>
+{{else if eq .Base .Head}}
+  <p class="flash err">Pick two different branches.</p>
+{{else if .Existing}}
+  <p class="flash ok">There's already an open pull request for these branches: <a href="/code/{{$r.Repo.Name}}/pulls/{{.Existing.Number}}">#{{.Existing.Number}} {{.Existing.Title}}</a></p>
+{{else if not .Commits}}
+  <p class="flash err"><b>{{.Head}}</b> has nothing that isn't already in <b>{{.Base}}</b>.</p>
+{{else}}
+  <p class="small">{{if .Check.Clean}}<span class="mergeok">✓ Able to merge.</span> These branches can be merged automatically.
+    {{else}}<span class="mergebad">✕ Can't merge automatically.</span> You can still open it, and fix the conflicts before merging.{{end}}</p>
+  <form method="post" action="/code/{{$r.Repo.Name}}/pulls" class="newissue">
+    <input type="hidden" name="base" value="{{.Base}}"><input type="hidden" name="head" value="{{.Head}}">
+    <div class="card">
+      <label>Title<input name="title" value="{{.Title}}" required maxlength="200" autofocus></label>
+      <label>Description <span class="muted small">Markdown works. "Fixes #12" closes issue 12 when this is merged.</span>
+        <textarea name="body" rows="8" class="mdinput">{{.Body}}</textarea></label>
+      <label>Labels <span class="muted small">(optional)</span><input name="labels" list="labellist" autocomplete="off">
+        <datalist id="labellist">{{range .Labels}}<option value="{{.}}">{{end}}</datalist></label>
+      <div class="actions"><button class="primary">Open pull request</button></div>
+    </div>
+  </form>
+  <h3 class="gap">{{len .Commits}} commit{{if ne (len .Commits) 1}}s{{end}}</h3>
+  <div class="card flush">
+    {{range .Commits}}
+    <div class="commitline"><div class="avatar" aria-hidden="true">{{initial .Author}}</div>
+      <div class="grow"><a class="subject" href="/code/{{$r.Repo.Name}}/commit/{{.Hash}}">{{.Subject}}</a><div class="muted small">{{.Author}} · {{ago .When}}</div></div>
+      <a class="sha" href="/code/{{$r.Repo.Name}}/commit/{{.Hash}}">{{.Short}}</a></div>
+    {{end}}
+  </div>
+  <p class="small gap"><a href="/code/{{$r.Repo.Name}}/compare?from={{.Base}}&amp;to={{.Head}}">See the changes →</a></p>
+{{end}}
+{{end}}

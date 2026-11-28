@@ -16,6 +16,7 @@
       <div class="muted small">{{.Author}} committed {{ago .When}}{{if gt (len .Parents) 1}} · <span class="chip">merge</span>{{end}}</div>
     </div>
     <span class="commitacts">
+      {{template "check" ($r.Check .Hash)}}
       <a class="sha" href="/code/{{$r.Repo.Name}}/commit/{{.Hash}}" title="{{.Hash}}">{{.Short}}</a>
       <a class="button small" href="/code/{{$r.Repo.Name}}/tree/?ref={{.Hash}}" title="Browse the files at this commit">Browse</a>
     </span>

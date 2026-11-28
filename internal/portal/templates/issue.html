@@ -1,0 +1,13 @@
+{{define "title"}}{{.I.Title}} · Issue #{{.I.Number}} · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$i := .I}}
+{{template "repohead" .}}
+<div class="issuehead">
+  <h1>{{$i.Title}} <span class="muted">#{{$i.Number}}</span></h1>
+  <p><span class="state {{$i.State}}">{{template "issueicon" $i}} {{if eq $i.State "open"}}Open{{else}}Closed{{end}}</span>
+    <span class="muted"><b>{{$i.AuthorName}}</b> opened this {{ago $i.Created}} · {{$i.Comments}} comment{{if ne $i.Comments 1}}s{{end}}</span></p>
+</div>
+<div class="issuegrid">
+  <div>{{template "timeline" .}}{{template "commentform" .}}</div>
+  {{template "issueside" .}}
+</div>
+{{end}}

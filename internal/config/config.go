@@ -18,6 +18,14 @@ type Config struct {
 	LDAPProxy LDAPProxy `yaml:"ldap_proxy"`
 	Firewall  Firewall  `yaml:"firewall"`
 	DNS       DNS       `yaml:"dns"`
+	Actions   Actions   `yaml:"actions"`
+}
+
+// Actions runs the CI workflows in .github/workflows of hosted repositories.
+type Actions struct {
+	// Executor: "auto" (Docker if installed, else off), "docker", "shell"
+	// (runs steps directly on this machine; only for repositories you trust) or "off".
+	Executor string `yaml:"executor"`
 }
 
 // DNS is Postern's name server for the network. Point your router's DHCP

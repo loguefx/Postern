@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -34,6 +35,8 @@ var (
 type Store struct {
 	Root string // absolute path holding <name>.git directories
 	git  string
+
+	metaMu sync.Mutex // guards every <name>.git/postern.json
 }
 
 // Open prepares the repository folder. A missing git binary is not an error:
@@ -130,7 +133,12 @@ func (s *Store) exec(ctx context.Context, c gitCmd, args ...string) (out []byte,
 		if msg == "" {
 			msg = err.Error()
 		}
-		return stdout.buf.Bytes(), stdout.truncated, fmt.Errorf("git %s: %s", args[0], msg)
+		ge := &GitError{Cmd: args[0], Msg: msg, Code: -1}
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			ge.Code = ee.ExitCode()
+		}
+		return stdout.buf.Bytes(), stdout.truncated, ge
 	}
 	return stdout.buf.Bytes(), stdout.truncated, nil
 }
@@ -139,6 +147,14 @@ func (s *Store) git1(ctx context.Context, repo string, args ...string) (string, 
 	out, _, err := s.exec(ctx, gitCmd{repo: repo}, args...)
 	return strings.TrimSpace(string(out)), err
 }
+
+// GitError is a git command that failed, with its exit code.
+type GitError struct {
+	Cmd, Msg string
+	Code     int
+}
+
+func (e *GitError) Error() string { return "git " + e.Cmd + ": " + e.Msg }
 
 // ---- repositories ----
 

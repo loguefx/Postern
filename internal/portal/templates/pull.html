@@ -1,0 +1,88 @@
+{{define "title"}}{{.I.Title}} · Pull request #{{.I.Number}} · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$r := .R}}{{$i := .I}}{{$pr := .PR}}{{$base := printf "/code/%s/pulls/%d" $r.Repo.Name $i.Number}}
+{{template "repohead" .}}
+<div class="issuehead">
+  <h1>{{$i.Title}} <span class="muted">#{{$i.Number}}</span></h1>
+  <p><span class="state {{$i.State}}">{{template "issueicon" $i}} {{if eq $i.State "open"}}Open{{else if eq $i.State "merged"}}Merged{{else}}Closed{{end}}</span>
+    <span class="muted"><b>{{$i.AuthorName}}</b> {{if eq $i.State "merged"}}merged {{len .Commits}} commit{{if ne (len .Commits) 1}}s{{end}} into{{else}}wants to merge {{len .Commits}} commit{{if ne (len .Commits) 1}}s{{end}} into{{end}}
+      <code>{{$pr.Base}}</code> from <code>{{$pr.Head}}</code></span></p>
+</div>
+<nav class="sub prtabs" aria-label="Pull request">
+  <a href="{{$base}}"{{if eq .PTab "conversation"}} aria-current="page"{{end}}>Conversation {{with $i.Comments}}<span class="count">{{.}}</span>{{end}}</a>
+  <a href="{{$base}}?tab=commits"{{if eq .PTab "commits"}} aria-current="page"{{end}}>Commits <span class="count">{{len .Commits}}</span></a>
+  <a href="{{$base}}?tab=files"{{if eq .PTab "files"}} aria-current="page"{{end}}>Files changed</a>
+</nav>
+
+{{if .Gone}}<p class="flash err">The {{$pr.Head}} or {{$pr.Base}} branch no longer exists, so the changes can't be shown.</p>{{end}}
+
+{{if eq .PTab "commits"}}
+  {{range .Days}}
+  <h2 class="dayhead">{{.Day}}</h2>
+  <div class="card flush">
+    {{range .Commits}}
+    <div class="commitline"><div class="avatar" aria-hidden="true">{{initial .Author}}</div>
+      <div class="grow"><a class="subject" href="/code/{{$r.Repo.Name}}/commit/{{.Hash}}">{{.Subject}}</a><div class="muted small">{{.Author}} · {{ago .When}}</div></div>
+      {{template "check" ($r.Check .Hash)}}<a class="sha" href="/code/{{$r.Repo.Name}}/commit/{{.Hash}}">{{.Short}}</a></div>
+    {{end}}
+  </div>
+  {{end}}
+{{else if eq .PTab "files"}}
+  {{with .Diff}}{{template "diff" $}}{{end}}
+{{else}}
+<div class="issuegrid">
+  <div>
+    {{template "timeline" .}}
+
+    {{if eq $i.State "open"}}{{if not .Gone}}
+    <section class="card mergebox {{if .Check.Clean}}{{if eq .Status "failure"}}warnbox{{else}}okbox{{end}}{{else}}badbox{{end}}">
+      {{with .Runs}}
+      <div class="checks">
+        <h3>{{if eq $.Status "success"}}All checks have passed{{else if eq $.Status "failure"}}Some checks were not successful{{else}}Checks are running{{end}}</h3>
+        {{range .}}<a class="checkrow" href="/code/{{$r.Repo.Name}}/actions/runs/{{.ID}}">{{template "runicon" .Status}} <b>{{.Name}}</b> <span class="muted small">{{eventword .Event}} · {{statusword .Status}}{{with dur .Duration}} in {{.}}{{end}}</span></a>{{end}}
+      </div>
+      {{end}}
+      {{if .Check.Merged}}
+        <h3>Nothing to merge</h3><p class="muted small">{{$pr.Head}} is already part of {{$pr.Base}}.</p>
+      {{else if .Check.Clean}}
+        <h3><span class="mergeok">✓</span> This branch has no conflicts with {{$pr.Base}}</h3>
+        <p class="muted small">{{$pr.Head}} is {{.Check.Ahead}} commit{{if ne .Check.Ahead 1}}s{{end}} ahead{{if .Check.Behind}} and {{.Check.Behind}} behind{{end}}.</p>
+        <form method="post" action="{{$base}}/merge" class="mergeform" data-confirm="Merge #{{$i.Number}} into {{$pr.Base}}?">
+          <input type="hidden" name="base_sha" value="{{.BaseSHA}}"><input type="hidden" name="head_sha" value="{{.HeadSHA}}">
+          <fieldset class="mergemethod"><legend class="sr">How to merge</legend>
+            <label class="check"><input type="radio" name="method" value="merge" checked data-msg="{{.MergeMsg}}"> Create a merge commit <span class="muted small">keeps every commit</span></label>
+            <label class="check"><input type="radio" name="method" value="squash" data-msg="{{.SquashMsg}}"> Squash and merge <span class="muted small">one commit on {{$pr.Base}}</span></label>
+          </fieldset>
+          <label>Commit message<textarea name="message" rows="4" class="mdinput" id="mergemsg">{{.MergeMsg}}</textarea></label>
+          {{if ne $pr.Head $r.Default}}<label class="check"><input type="checkbox" name="delete_branch" value="1" checked> Delete {{$pr.Head}} after merging</label>{{end}}
+          <button class="primary">{{if eq .Status "failure"}}Merge anyway{{else}}Merge pull request{{end}}</button>
+        </form>
+        <script>
+          document.querySelectorAll('.mergemethod input').forEach(function (r) {
+            r.addEventListener('change', function () { document.getElementById('mergemsg').value = r.dataset.msg; });
+          });
+        </script>
+      {{else}}
+        <h3><span class="mergebad">✕</span> This branch has conflicts that must be resolved</h3>
+        <p class="muted small">These files changed on both branches:</p>
+        <ul class="small">{{range .Check.Conflicts}}<li><code>{{.}}</code></li>{{end}}</ul>
+        <details><summary class="small">How to fix it on your computer</summary>
+          <pre class="cmds">git fetch origin
+git switch {{$pr.Head}}
+git merge origin/{{$pr.Base}}
+# fix the files listed above, then:
+git commit -am "Merge {{$pr.Base}} into {{$pr.Head}}"
+git push</pre></details>
+      {{end}}
+    </section>
+    {{end}}{{else if eq $i.State "merged"}}
+    <section class="card mergebox mergedbox">
+      <h3>Merged</h3>
+      <p class="small">{{$pr.MergedBy}} merged this into <code>{{$pr.Base}}</code> {{ago $pr.MergedAt}}{{if eq $pr.MergeKind "squash"}} as one squashed commit{{end}}: <a class="sha" href="/code/{{$r.Repo.Name}}/commit/{{$pr.Merged}}">{{shortsha $pr.Merged}}</a></p>
+    </section>
+    {{end}}
+    {{template "commentform" .}}
+  </div>
+  {{template "issueside" .}}
+</div>
+{{end}}
+{{end}}

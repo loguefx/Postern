@@ -1,0 +1,91 @@
+{{define "title"}}{{.Run.Title}} · {{.Run.Name}} #{{.Run.Number}} · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$r := .R}}{{$run := .Run}}{{$base := printf "/code/%s/actions/runs/%d" $r.Repo.Name $run.ID}}
+{{template "repohead" .}}
+<p><a href="/code/{{$r.Repo.Name}}/actions?workflow={{$run.Workflow}}">← {{$run.Name}}</a></p>
+<div class="runhead card">
+  <div class="runtitle">
+    <span id="runicon">{{template "runicon" $run.Status}}</span>
+    <div class="grow">
+      <h1>{{$run.Title}}</h1>
+      <p class="muted small">{{$run.Name}} #{{$run.Number}} · {{eventword $run.Event}}{{if $run.PR}} <a href="/code/{{$r.Repo.Name}}/pulls/{{$run.PR}}">#{{$run.PR}}</a>{{end}}
+        by {{$run.Actor}} on <code>{{$run.Ref}}</code> · <a class="sha" href="/code/{{$r.Repo.Name}}/commit/{{$run.SHA}}">{{shortsha $run.SHA}}</a> · {{ago $run.Created}}</p>
+    </div>
+    <div class="runacts">
+      <span class="muted small" id="rundur">{{statusword $run.Status}}{{with dur $run.Duration}} · {{.}}{{end}}</span>
+      {{if or (eq $run.Status "queued") (eq $run.Status "running")}}
+      <form method="post" action="{{$base}}/cancel"><button class="small danger">Cancel</button></form>
+      {{else}}
+      <form method="post" action="{{$base}}/rerun"><button class="small">Re-run</button></form>
+      {{end}}
+    </div>
+  </div>
+  {{with $run.Error}}<p class="flash err">{{.}}</p>{{end}}
+</div>
+
+{{if $run.Jobs}}
+<div class="rungrid">
+  <nav class="joblist" aria-label="Jobs">
+    <h3>Jobs</h3>
+    {{range $ji, $j := $run.Jobs}}
+    <a href="{{$base}}?job={{$ji}}"{{if eq $ji $.Job}} aria-current="true"{{end}} data-job="{{$ji}}">{{template "runicon" $j.Status}} <span class="grow">{{$j.Name}}</span> <span class="muted small jdur">{{dur $j.Duration}}</span></a>
+    {{end}}
+  </nav>
+  {{with index $run.Jobs .Job}}
+  <section class="card flush jobpane">
+    <div class="filehead"><b>{{.Name}}</b><span class="muted small">{{with .Image}}in <code>{{.}}</code>{{end}}</span></div>
+    <div id="steps">
+    {{range $si, $s := .Steps}}
+      <details class="step {{$s.Status}}" data-step="{{$si}}"{{if or (eq $s.Status "failure") (eq $s.Status "running")}} open{{end}}>
+        <summary>{{template "runicon" $s.Status}} <span class="grow sname">{{$s.Name}}</span> <span class="muted small sdur"></span></summary>
+        {{with $s.Note}}<p class="stepnote small">{{.}}</p>{{end}}
+        <pre class="log" aria-live="off"></pre>
+      </details>
+    {{end}}
+    </div>
+  </section>
+  {{end}}
+</div>
+<script>
+(function () {
+  var base = {{$base}}, job = {{.Job}}, offsets = {}, loading = {};
+  var icons = { success: '✓', failure: '✕', queued: '○', cancelled: '⊘', skipped: '–', running: '' };
+  function icon(el, st) { el.className = 'runicon ' + st; el.innerHTML = st === 'running' ? '<i></i>' : ''; if (st !== 'running') el.textContent = icons[st] || '–'; el.title = st; }
+  function load(d, force) {
+    var i = d.dataset.step, pre = d.querySelector('pre.log');
+    if (loading[i] || (!d.open && !force)) return; loading[i] = true;
+    fetch(base + '/log?job=' + job + '&step=' + i + '&offset=' + (offsets[i] || 0), { credentials: 'same-origin' }).then(function (r) {
+      offsets[i] = parseInt(r.headers.get('X-Next-Offset') || offsets[i] || 0, 10); return r.text();
+    }).then(function (t) {
+      if (t) { var atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4; pre.textContent += t; if (atEnd) pre.scrollTop = pre.scrollHeight; }
+      if (!pre.textContent) pre.textContent = '';
+      pre.classList.toggle('empty', !pre.textContent);
+    }).finally(function () { loading[i] = false; });
+  }
+  var steps = document.querySelectorAll('details.step');
+  steps.forEach(function (d) { d.addEventListener('toggle', function () { if (d.open) load(d, true); }); if (d.open) load(d, true); });
+  var done = {{if or (eq $run.Status "queued") (eq $run.Status "running")}}false{{else}}true{{end}};
+  if (done) return;
+  var timer = setInterval(function () {
+    fetch(base + '/status.json', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (s) {
+      icon(document.querySelector('#runicon .runicon'), s.Status);
+      document.getElementById('rundur').textContent = s.Status + (s.Dur ? ' · ' + s.Dur : '');
+      (s.Jobs || []).forEach(function (j, ji) {
+        var a = document.querySelector('[data-job="' + ji + '"]'); if (!a) return;
+        icon(a.querySelector('.runicon'), j.Status); a.querySelector('.jdur').textContent = j.Dur || '';
+      });
+      var j = s.Jobs && s.Jobs[job];
+      if (j) j.Steps.forEach(function (st, si) {
+        var d = steps[si]; if (!d) return;
+        var was = d.className; d.className = 'step ' + st.Status;
+        icon(d.querySelector('summary .runicon'), st.Status);
+        d.querySelector('.sdur').textContent = st.Dur || '';
+        if (st.Status === 'running' && was.indexOf('running') < 0) d.open = true;
+        if (d.open) load(d);
+      });
+      if (['success', 'failure', 'cancelled', 'skipped'].indexOf(s.Status) >= 0) { clearInterval(timer); setTimeout(function () { location.reload(); }, 600); }
+    }).catch(function () {});
+  }, 1500);
+})();
+</script>
+{{end}}
+{{end}}
