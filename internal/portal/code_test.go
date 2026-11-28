@@ -23,6 +23,7 @@ import (
 	"postern/internal/directory"
 	"postern/internal/dns"
 	"postern/internal/firewall"
+	"postern/internal/health"
 	"postern/internal/keys"
 	"postern/internal/repos"
 	"postern/internal/sshgit"
@@ -135,7 +136,7 @@ func newCodeEnv(t *testing.T) *codeEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := &config.Config{Directory: config.Directory{BaseDN: "dc=test"}, DNS: config.DNS{Listen: "127.0.0.1:0", KeepDays: 30}}
+	cfg := &config.Config{Server: config.Server{DataDir: tmp}, Directory: config.Directory{BaseDN: "dc=test"}, DNS: config.DNS{Listen: "127.0.0.1:0", KeepDays: 30}}
 	st, err := store.Open(filepath.Join(tmp, "state.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +163,7 @@ func newCodeEnv(t *testing.T) *codeEnv {
 		Dir: directory.NewClient(lldap.URL, "admin", "x"), Pw: directory.Passworder{URL: ldapURL},
 		Sessions: sessions, Identities: firewall.NewIdentities(), Repos: rs,
 		Store: st, DNS: dnsSrv, DNSActivity: act, Actions: runner, Keys: gitKeys, SSH: sshSrv,
-		DNSLists: dnsLists, Usage: usage,
+		DNSLists: dnsLists, Usage: usage, Health: health.New(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -419,6 +420,7 @@ func TestCodeDemo(t *testing.T) {
 	seedNetworkMap(e.s)
 	e.s.DNS.Listen = "127.0.0.1:5399"
 	go e.s.DNS.ListenAndServe(context.Background())
+	go e.s.RunNetCheck(context.Background())
 	t.Logf("demo on http://%s  (cookie postern_session=%s for alice)", addr, e.cookies["alice"].Value)
 	os.WriteFile(filepath.Join(os.TempDir(), "postern-demo-cookie.txt"), []byte(e.cookies["alice"].Value), 0o600)
 	select {}

@@ -5,7 +5,7 @@
 {{if .IsAdmins}}<p class="muted">People in Admins can manage Postern and use every app. This group can't be renamed or deleted.</p>{{end}}
 <div class="cols">
   <section class="card">
-    <h2>People</h2>
+    <h2>Users</h2>
     <table class="list">
       <tbody>
       {{range .Members}}
@@ -18,7 +18,7 @@
     </table>
     {{if .Others}}
     <form class="inline" method="post" action="/admin/groups/{{.Group.ID}}/members">
-      <select name="user" aria-label="Person to add">{{range .Others}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+      <select name="user" aria-label="User to add">{{range .Others}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
       <button>Add</button>
     </form>
     {{end}}

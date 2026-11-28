@@ -247,3 +247,18 @@ func (s *Store) SSHUser(pub ssh.PublicKey) (string, bool) {
 	}
 	return "", false
 }
+
+// Path is the file tokens and keys are saved in.
+func (s *Store) Path() string { return s.path }
+
+// Reload reads the file again (after a backup is restored).
+func (s *Store) Reload() error {
+	n, err := Open(s.path)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.d = n.d
+	s.mu.Unlock()
+	return nil
+}

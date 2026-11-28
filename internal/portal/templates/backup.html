@@ -1,0 +1,42 @@
+{{define "title"}}Backups · Postern{{end}}
+{{define "content"}}
+<h1>Backups</h1>
+<p class="muted">A backup holds everything Postern needs to come back on a new machine: settings, devices and rules, repositories (with issues, pull requests and releases), access tokens and SSH keys, app sign-ins, the activity log, and your users and groups.</p>
+
+<div class="cols">
+  <section class="card">
+    <h2>Download a backup</h2>
+    <p class="muted small">One file, right now. Keep it somewhere safe: it contains access tokens and app passwords.</p>
+    <a class="button primary" href="/admin/settings/backup/download">Download backup</a>
+
+    <h2 class="gap">Back up to a folder automatically</h2>
+    <p class="muted small">A folder on this machine, or a network share (NAS) mounted on it, like <code>/mnt/nas/postern</code>.</p>
+    <form method="post" action="/admin/settings/backup" class="gap">
+      <label>Folder<input name="folder" value="{{.B.Folder}}" placeholder="/mnt/nas/postern" spellcheck="false"></label>
+      <label class="check"><input type="checkbox" name="daily" value="1"{{if .B.Daily}} checked{{end}}> Back up every day</label>
+      <label>Keep the last<select name="keep">
+        {{$k := .B.KeepCount}}{{range $n := .KeepOpts}}<option value="{{$n}}"{{if eq $n $k}} selected{{end}}>{{$n}} backups</option>{{end}}
+      </select></label>
+      <div class="actions left"><button class="primary">Save</button></div>
+    </form>
+    {{if .B.Folder}}
+    <form method="post" action="/admin/settings/backup/now" class="gap"><button>Back up to the folder now</button></form>
+    {{end}}
+    {{if not .B.LastAt.IsZero}}
+    <p class="flash {{if .B.LastErr}}err{{else}}ok{{end}} small gap">
+      {{if .B.LastErr}}Last backup failed {{ago .B.LastAt}}: {{.B.LastErr}}{{else}}Last backup {{ago .B.LastAt}}: <code>{{.B.LastFile}}</code>{{end}}</p>
+    {{end}}
+  </section>
+
+  <section class="card">
+    <h2>Restore a backup</h2>
+    <p class="muted small">Brings back settings, repositories, tokens and invites from a backup file. Repositories in the backup replace ones with the same name; others are kept. People who don't exist yet are created, and you set their new passwords afterwards (backups don't contain passwords).</p>
+    <form method="post" action="/admin/settings/restore" enctype="multipart/form-data" class="gap"
+      data-confirm="Restore this backup? It replaces Postern's current settings.">
+      <label>Backup file<input type="file" name="backup" accept=".tar.gz,.tgz,application/gzip" required></label>
+      <label class="check"><input type="checkbox" name="confirm" value="replace" required> I understand this replaces the current settings</label>
+      <div class="actions left"><button class="danger">Restore</button></div>
+    </form>
+  </section>
+</div>
+{{end}}

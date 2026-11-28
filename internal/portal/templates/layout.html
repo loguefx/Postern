@@ -18,13 +18,15 @@
       <a href="/"{{if eq $.Section "home"}} aria-current="page"{{end}}>Home</a>
       <a href="/code"{{if eq $.Section "code"}} aria-current="page"{{end}}>Code</a>
       {{if .IsAdmin}}
-      <a href="/admin/people"{{if eq $.Section "people"}} aria-current="page"{{end}}>People</a>
+      <a href="/admin/people"{{if eq $.Section "people"}} aria-current="page"{{end}}>Users</a>
       <a href="/admin/apps"{{if eq $.Section "apps"}} aria-current="page"{{end}}>Apps</a>
       <a href="/admin/network"{{if eq $.Section "network"}} aria-current="page"{{end}}>Network</a>
       <a href="/admin/settings"{{if eq $.Section "settings"}} aria-current="page"{{end}}>Settings</a>
       {{end}}
     </nav>
     <div class="me">
+      {{with $.Net}}<a class="netpill {{.State}}" id="netpill" href="{{if $.Me.IsAdmin}}/admin/firewall{{else}}#{{end}}" title="{{.Detail}}" aria-live="polite">
+        <i aria-hidden="true"></i><span>{{.Label}}</span></a>{{end}}
       <a class="meacct" href="/account" title="Your account, access tokens and SSH keys"><span class="meavatar" aria-hidden="true">{{initial .Name}}</span>
       <span class="mename">{{.Name}}</span></a>
       <form method="post" action="/logout"><button class="ghost small">Sign out</button></form>
@@ -32,11 +34,19 @@
     {{end}}
   </div>
   {{if eq .Section "people"}}
-  <nav class="sub wrap" aria-label="People">
-    <a href="/admin/people"{{if eq .Path "/admin/people"}} aria-current="page"{{end}}>People</a>
+  <nav class="sub wrap" aria-label="Users">
+    <a href="/admin/people"{{if eq .Path "/admin/people"}} aria-current="page"{{end}}>Users</a>
     <a href="/admin/groups"{{if eq .Path "/admin/groups"}} aria-current="page"{{end}}>Groups</a>
     <a href="/admin/invites"{{if eq .Path "/admin/invites"}} aria-current="page"{{end}}>Invites</a>
     <span class="hint">Who has an account, and which apps they can use</span>
+  </nav>
+  {{else if eq .Section "settings"}}
+  <nav class="sub wrap" aria-label="Settings">
+    <a href="/admin/settings"{{if eq .Path "/admin/settings"}} aria-current="page"{{end}}>General</a>
+    <a href="/admin/settings/backup"{{if eq .Path "/admin/settings/backup"}} aria-current="page"{{end}}>Backups</a>
+    <a href="/admin/settings/activity"{{if eq .Path "/admin/settings/activity"}} aria-current="page"{{end}}>Activity log</a>
+    <a href="/admin/welcome"{{if eq .Path "/admin/welcome"}} aria-current="page"{{end}}>Setup guide</a>
+    <span class="hint">How Postern runs, and what changed</span>
   </nav>
   {{else if eq .Section "network"}}
   <nav class="sub wrap" aria-label="Network">
@@ -63,6 +73,30 @@
       var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
       ta.select(); try { document.execCommand('copy'); ok(); } catch (err) {} ta.remove();
     });
+    // Online / offline, kept current while the page is open.
+    (function () {
+      var pill = document.getElementById('netpill'); if (!pill) return;
+      var last = pill.className;
+      function check() {
+        fetch('/netstatus.json', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (n) {
+          if (!n) return;
+          var cls = 'netpill ' + n.state;
+          pill.className = cls; pill.title = n.detail; pill.querySelector('span').textContent = n.label;
+          if (cls !== last && last.indexOf('checking') < 0) {
+            var t = document.createElement('div');
+            t.className = 'nettoast ' + n.state; t.setAttribute('role', 'status');
+            t.innerHTML = '<b></b><span></span>';
+            t.querySelector('b').textContent = n.state === 'online' ? 'Back online' : n.label;
+            t.querySelector('span').textContent = n.detail;
+            document.body.appendChild(t);
+            setTimeout(function () { t.classList.add('gone'); setTimeout(function () { t.remove(); }, 400); }, 8000);
+          }
+          last = cls;
+        }).catch(function () {});
+      }
+      setInterval(check, 20000);
+      if (pill.classList.contains('checking')) setTimeout(check, 4000);
+    })();
     // Confirm dangerous forms: <form data-confirm="...">
     document.addEventListener('submit', function (e) {
       var m = e.target.dataset.confirm; if (m && !confirm(m)) e.preventDefault();

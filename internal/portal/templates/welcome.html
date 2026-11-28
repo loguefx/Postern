@@ -1,0 +1,127 @@
+{{define "title"}}Set up Postern{{end}}
+{{define "content"}}
+<div class="wizard">
+  <aside class="wsteps card" aria-label="Setup steps">
+    <h2>Set up Postern</h2>
+    <p class="muted small">{{.DoneCount}} of {{.Total}} done</p>
+    <ol>
+      {{range .Steps}}{{$done := or (eq .ID "account") (index $.DoneSteps .ID)}}
+      <li class="{{if $done}}done{{end}}{{if eq .ID $.Step}} cur{{end}}">
+        <a href="/admin/welcome?step={{.ID}}"{{if eq .ID $.Step}} aria-current="step"{{end}}>
+          <span class="wnum" aria-hidden="true">{{if $done}}✓{{else}}•{{end}}</span>
+          <span><b>{{.Title}}</b><small class="muted">{{.Blurb}}</small></span></a></li>
+      {{end}}
+    </ol>
+    <form method="post" action="/admin/welcome/skip"><button class="ghost small">Close the guide</button></form>
+  </aside>
+
+  <section class="card wbody">
+  {{if eq .Step "account"}}
+    <h1>Your admin account is ready</h1>
+    <p>You're signed in as <b>{{.Me.Name}}</b>, an admin. Admins can change everything in Postern and use every app.</p>
+    <p class="muted">Behind the scenes, accounts live in LLDAP, a small directory server. You never need to touch it: add and remove people here, and apps that support "LDAP" sign people in with these same accounts.</p>
+    <a class="button primary" href="/admin/welcome?step=network">Next</a>
+
+  {{else if eq .Step "network"}}
+    <h1>How does Postern fit on your network?</h1>
+    <p class="muted">Pick what you have now. You can switch later.</p>
+    <form method="post" action="/admin/welcome/network" class="gap">
+      <label class="choice"><input type="radio" name="mode" value="dns"{{if ne .Mode "gateway"}} checked{{end}}>
+        <span><b>Watch and filter (recommended to start)</b>
+          <span class="muted">Postern runs next to your router. Devices ask it for website addresses, so it can block ads and show which sites each device visits. Nothing about your network changes.</span></span></label>
+      <label class="choice"><input type="radio" name="mode" value="gateway"{{if eq .Mode "gateway"}} checked{{end}}>
+        <span><b>Postern is my router</b>
+          <span class="muted">All traffic flows through Postern, so it can also block devices from each other, pause the internet, and measure bandwidth. For a spare PC or mini-PC with two network ports.</span></span></label>
+      <button class="primary">Save and continue</button>
+    </form>
+    <div class="card inset gap">
+      {{if eq .Mode "gateway"}}
+      <h3>Making Postern your router</h3>
+      {{if .Enforce}}<p class="flash ok small">Done: Postern is enforcing rules as your router.</p>{{else}}
+      <ol class="small">
+        <li>In <code>postern.yaml</code>, set <code>firewall: enforce: true</code> and restart Postern.</li>
+        <li>Connect your modem to one port and your switch or Wi-Fi access point to the other.</li>
+        <li>Turn off DHCP on your old router (or set it to access-point mode), so Postern hands out addresses.</li>
+      </ol>{{end}}
+      {{else}}
+      <h3>Point your router at Postern</h3>
+      <ol class="small">
+        <li>Open your router's settings page (usually <code>192.168.1.1</code> or <code>192.168.0.1</code>).</li>
+        <li>Find <b>DHCP</b> or <b>LAN</b> settings, and the <b>DNS server</b> field.</li>
+        <li>Enter Postern's address: <b><code>{{if .SelfIP}}{{.SelfIP}}{{else}}this machine's IP address{{end}}</code></b>, and save.</li>
+        <li>Devices pick it up the next time they reconnect (turn Wi-Fi off and on to speed it up).</li>
+      </ol>
+      <p class="small {{if .Lookups}}flash ok{{else}}muted{{end}}">{{if .Lookups}}Working: Postern answered {{.Lookups}} lookups today.{{else}}No lookups yet today. Once devices use Postern, this turns green.{{end}}</p>
+      {{end}}
+    </div>
+
+  {{else if eq .Step "blocking"}}
+    <h1>Block ads and bad sites</h1>
+    <p class="muted">Postern blocks them for every device on your network, phones and TVs included. If a site breaks, allow it on the Traffic page with one click.</p>
+    <form method="post" action="/admin/welcome/blocking" class="gap">
+      {{range .Levels}}
+      <label class="choice"><input type="radio" name="level" value="{{.ID}}"{{if or (eq .ID $.Level) (and (eq $.Level "off") (eq .ID "standard") (not (index $.DoneSteps "blocking")))}} checked{{end}}>
+        <span><b>{{.Label}}</b><span class="muted">{{.Blurb}}</span></span></label>
+      {{end}}
+      {{if eq .Level "custom"}}<p class="muted small">You've picked your own lists on the Traffic page. Choosing here replaces them.</p>{{end}}
+      <button class="primary">Save and continue</button>
+    </form>
+
+  {{else if eq .Step "family"}}
+    <h1>Add the people you share with</h1>
+    <p class="muted">Everyone gets their own username and password for your apps. Put them in a group, then choose which apps each group can use.</p>
+    {{with .InviteURL}}
+    <div class="card inset">
+      <b>Your invite link</b>
+      <div class="copyrow gap"><code id="invlink" class="grow">{{.}}</code><button type="button" class="small" data-copy="invlink">Copy</button></div>
+      <p class="muted small">Works for 10 people over the next 7 days. Each person picks their own username and password.</p>
+    </div>
+    {{end}}
+    <form method="post" action="/admin/welcome/family" class="gap">
+      <label>Group name<input name="group_name" value="Family" maxlength="40"></label>
+      <label class="choice"><input type="radio" name="how" value="invite" checked>
+        <span><b>Send them a link</b><span class="muted">They choose their own password. Easiest.</span></span></label>
+      <label class="choice"><input type="radio" name="how" value="add">
+        <span><b>Add someone myself</b><span class="muted">You pick their username and password and tell them.</span></span></label>
+      <div class="addperson">
+        <div class="timerow">
+          <label>Name<input name="display" placeholder="Sam"></label>
+          <label>Username<input name="username" placeholder="sam" autocapitalize="off" spellcheck="false"></label>
+        </div>
+        <label>Password<input name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters"></label>
+      </div>
+      <div class="actions left"><button class="primary">Continue</button></div>
+    </form>
+    {{if .People}}<p class="muted small gap">Already here: {{range $i, $p := .People}}{{if $i}}, {{end}}{{$p.DisplayName}}{{end}}.</p>{{end}}
+    <form method="post" action="/admin/welcome/family" class="gap"><input type="hidden" name="{{if .InviteURL}}finish{{else}}skip{{end}}" value="1">
+      <button class="{{if .InviteURL}}primary{{else}}ghost{{end}}">{{if .InviteURL}}Next step{{else}}Skip for now{{end}}</button></form>
+
+  {{else if eq .Step "app"}}
+    <h1>Add your first app</h1>
+    <p class="muted">The things you host at home: Jellyfin, Home Assistant, Nextcloud… Postern puts them on everyone's Home page and checks that they're up. Then its guide shows how to make the app use Postern accounts.</p>
+    {{if .Apps}}<p class="flash ok small">You already have {{len .Apps}} app{{if gt (len .Apps) 1}}s{{end}}. Add another, or skip.</p>{{end}}
+    <form method="post" action="/admin/welcome/app" class="gap">
+      <label>Name<input name="name" required maxlength="40" placeholder="Jellyfin"></label>
+      <label>Address<input name="url" required placeholder="http://192.168.1.50:8096" spellcheck="false"></label>
+      <fieldset><legend>Who can use it</legend>
+        {{range .Groups}}{{if ne .ID $.AdminsID}}<label class="check"><input type="checkbox" name="group" value="{{.ID}}" checked> {{.DisplayName}}</label>{{end}}{{else}}<span class="muted small">Only admins for now.</span>{{end}}
+        <small class="muted">Admins can always use every app.</small>
+      </fieldset>
+      <div class="actions left"><button class="primary">Add app</button></div>
+    </form>
+    <form method="post" action="/admin/welcome/app" class="gap"><input type="hidden" name="skip" value="1"><button class="ghost">Skip for now</button></form>
+
+  {{else}}
+    <h1>You're all set</h1>
+    <p>Postern is ready. Here's where things live:</p>
+    <ul class="wnext">
+      <li><a href="/">Home</a>: your apps, for everyone.</li>
+      <li><a href="/admin/people">Users</a>: add people, groups and invites.</li>
+      <li><a href="/admin/network/map">Network</a>: your devices, the map, and what each one looks up.</li>
+      <li><a href="/admin/settings/backup">Backups</a>: download one now, or back up to your NAS every day.</li>
+    </ul>
+    <a class="button primary" href="/">Go to Home</a>
+  {{end}}
+  </section>
+</div>
+{{end}}

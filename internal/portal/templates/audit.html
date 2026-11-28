@@ -1,0 +1,44 @@
+{{define "title"}}Activity log · Postern{{end}}
+{{define "content"}}
+<div class="pagehead2">
+  <div class="grow">
+    <h1>Activity log</h1>
+    <p class="muted">Every change made in Postern: who did it, when, and from where. Passwords and anything typed into forms are never recorded.</p>
+  </div>
+  <a class="button small" href="/admin/settings/activity.csv" download>Download as CSV</a>
+</div>
+
+<form method="get" class="card auditfilter">
+  <label>Who<select name="user" onchange="this.form.submit()">
+    <option value="">Everyone</option>
+    {{range .Users}}<option{{if eq . $.User}} selected{{end}}>{{.}}</option>{{end}}
+  </select></label>
+  <label>What<select name="area" onchange="this.form.submit()">
+    <option value="">Everything</option>
+    {{range .Areas}}<option value="{{.ID}}"{{if eq .ID $.Area}} selected{{end}}>{{.Label}}</option>{{end}}
+  </select></label>
+  <label class="grow">Search<input type="search" name="q" value="{{.Q}}" placeholder="A name, device, site…"></label>
+  <button>Filter</button>
+  {{if or .User .Area .Q}}<a class="button ghost" href="/admin/settings/activity">Clear</a>{{end}}
+</form>
+
+{{if .Entries}}
+<div class="card flush">
+  <ul class="auditlist">
+  {{range .Entries}}
+    <li class="{{if not .OK}}bad{{end}}">
+      <span class="amark" aria-hidden="true">{{if .OK}}✓{{else}}!{{end}}</span>
+      <div class="grow">
+        <div><b>{{.User}}</b> {{.Action}}{{with .Target}} <span class="chip">{{.}}</span>{{end}}{{if not .OK}} <span class="muted small">(didn't work)</span>{{end}}</div>
+        {{with .Detail}}<div class="muted small">{{.}}</div>{{end}}
+      </div>
+      <div class="muted small right nowrap" title="{{.At.Local.Format "Mon Jan 2 2006, 15:04:05"}}">{{ago .At}}{{with .IP}}<div>{{.}}</div>{{end}}</div>
+    </li>
+  {{end}}
+  </ul>
+</div>
+{{if .More}}<p class="muted small gap">Showing the latest 100. Narrow it down with the filters, or download everything as CSV.</p>{{end}}
+{{else}}
+<div class="card emptycard"><h2>Nothing here yet</h2><p class="muted">{{if or .User .Area .Q}}No changes match those filters.{{else}}Changes show up here as soon as anyone makes one.{{end}}</p></div>
+{{end}}
+{{end}}

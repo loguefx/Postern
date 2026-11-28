@@ -262,8 +262,47 @@ func (s *Server) firewallPage(w http.ResponseWriter, r *http.Request, u *user) {
 	last := s.lastApply
 	s.fwMu.Unlock()
 	s.render(w, r, u, http.StatusOK, "firewall.html", map[string]any{
-		"Plan": p, "Enforce": s.cfg.Firewall.Enforce, "Last": last,
+		"Plan": p, "Enforce": s.cfg.Firewall.Enforce, "Last": last, "Groups": groupRules(p.Rules),
+		"Mode": s.Store.View().Setup.Mode,
 	})
+}
+
+// ruleGroup is a set of firewall rules that come from one place in Postern.
+type ruleGroup struct {
+	ID, Title, Blurb, Link, LinkText string
+	Rules                            []firewall.Rule
+}
+
+// groupRules sorts the rules by where they're set, so each group can say
+// what it does and link to the page that changes it.
+func groupRules(rules []firewall.Rule) []ruleGroup {
+	groups := []ruleGroup{
+		{ID: "basics", Title: "Always on", Blurb: "Safety rules every gateway needs."},
+		{ID: "devices", Title: "Paused and restricted devices", Blurb: "From device categories, pauses and bedtimes.", Link: "/admin/network", LinkText: "Devices"},
+		{ID: "limits", Title: "Devices limited to chosen devices", Blurb: "From \"Limit what it can see\" on a device.", Link: "/admin/network/map", LinkText: "Network map"},
+		{ID: "networks", Title: "Between networks (VLANs)", Blurb: "Which networks can reach which.", Link: "/admin/network/map", LinkText: "Network map"},
+		{ID: "apps", Title: "Who can use each app", Blurb: "Only devices of people allowed to use an app can reach it.", Link: "/admin/apps", LinkText: "Apps"},
+	}
+	idx := map[string]int{}
+	for i, g := range groups {
+		idx[g.ID] = i
+	}
+	for _, r := range rules {
+		kind := "basics"
+		switch {
+		case strings.Contains(r.Nft, "dport"):
+			kind = "apps"
+		case strings.Contains(r.Nft, ": chosen devices") || strings.Contains(r.Nft, ": nothing else at home"):
+			kind = "limits"
+		case strings.Contains(r.Nft, "@zone_"):
+			kind = "networks"
+		case strings.Contains(r.Nft, "Paused or bedtime") || strings.Contains(r.Nft, "Blocked devices") ||
+			strings.Contains(r.Nft, "Internet-only") || strings.Contains(r.Nft, "Home-network-only"):
+			kind = "devices"
+		}
+		groups[idx[kind]].Rules = append(groups[idx[kind]].Rules, r)
+	}
+	return groups
 }
 
 // RunEnforcer applies the compiled rules whenever they change (gateway mode only).

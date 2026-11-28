@@ -80,6 +80,9 @@ type Server struct {
 	imp        imports      // repositories being imported
 	lists      compiledLists
 	alerts     alertLimiter
+	audit      *auditLog
+	backupMu   sync.Mutex
+	net        netState
 }
 
 type applyResult struct {
@@ -118,7 +121,7 @@ func ago(t time.Time) string {
 }
 
 func New(cfg *config.Config, deps Deps) (*Server, error) {
-	s := &Server{cfg: cfg, Deps: deps, pages: map[string]*template.Template{}}
+	s := &Server{cfg: cfg, Deps: deps, pages: map[string]*template.Template{}, audit: openAudit(cfg.Server.DataDir)}
 	files, err := fs.Glob(assets, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -209,6 +212,7 @@ func (s *Server) Handler() http.Handler {
 	s.mirrorRoutes(mux)
 	s.dnsRoutes(mux)
 	s.mapRoutes(mux)
+	s.opsRoutes(mux)
 	s.trafficRoutes(mux)
 	mux.HandleFunc("/git/", s.gitHTTP)
 
@@ -379,7 +383,7 @@ func (s *Server) signedIn(h userHandler) http.HandlerFunc {
 		s.rememberBase(r)
 		// Being signed in from this address tells the firewall whose device it is.
 		s.Identities.Seen(clientIP(r), u.ID)
-		h(w, r, u)
+		s.audited(w, r, u, h)
 	}
 }
 
@@ -428,7 +432,7 @@ func (s *Server) launcher(w http.ResponseWriter, r *http.Request, u *user) {
 		}
 	}
 	sort.Slice(tiles, func(i, j int) bool { return strings.ToLower(tiles[i].Name) < strings.ToLower(tiles[j].Name) })
-	s.render(w, r, u, http.StatusOK, "launcher.html", map[string]any{"Tiles": tiles})
+	s.render(w, r, u, http.StatusOK, "launcher.html", map[string]any{"Tiles": tiles, "Welcome": s.welcomeBanner(u)})
 }
 
 // ---- rendering & flash messages ----
@@ -441,6 +445,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, u *user, status 
 	data["Path"] = r.URL.Path
 	if u != nil {
 		data["Features"] = s.Store.View().Features
+		data["Net"] = s.netNow()
 	}
 	data["Section"] = section(r.URL.Path)
 	if kind, msg, ok := takeFlash(w, r); ok {
@@ -515,7 +520,7 @@ func section(p string) string {
 		return "network"
 	case p == "/code" || strings.HasPrefix(p, "/code/"):
 		return "code"
-	case strings.HasPrefix(p, "/admin/settings"):
+	case strings.HasPrefix(p, "/admin/settings"), strings.HasPrefix(p, "/admin/welcome"):
 		return "settings"
 	case strings.HasPrefix(p, "/account"):
 		return "account"
