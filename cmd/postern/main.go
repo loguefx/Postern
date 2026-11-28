@@ -14,12 +14,14 @@ import (
 	"postern/internal/auth"
 	"postern/internal/config"
 	"postern/internal/directory"
+	"postern/internal/dns"
 	"postern/internal/firewall"
 	"postern/internal/health"
 	"postern/internal/history"
 	"postern/internal/invite"
 	"postern/internal/ldapproxy"
 	"postern/internal/portal"
+	"postern/internal/repos"
 	"postern/internal/store"
 )
 
@@ -108,9 +110,41 @@ func main() {
 		go firewall.Discover(ctx, st, lan, 5*time.Minute)
 	}
 
+	code, err := repos.Open(filepath.Join(cfg.Server.DataDir, "repos"))
+	if err != nil {
+		log.Fatalf("repos: %v", err)
+	}
+	if !code.Available() {
+		log.Printf("repos: git not found; the Code section will be read-only until it's installed")
+	}
+
+	// DNS: the network's name server, and a record of what each device looked up.
+	dnsAct, err := dns.OpenActivity(filepath.Join(cfg.Server.DataDir, "dns"), time.Duration(cfg.DNS.KeepDays)*24*time.Hour)
+	if err != nil {
+		log.Fatalf("dns: %v", err)
+	}
+	dnsSrv := &dns.Server{Listen: cfg.DNS.Listen, OnQuery: dnsAct.Record}
+	dnsSrv.SetRules(st.View().DNS.Upstreams, st.View().DNS.Blocked)
+	if cfg.DNS.On() {
+		go func() {
+			if err := dnsSrv.ListenAndServe(ctx); err != nil {
+				log.Printf("dns: %v", err)
+			}
+		}()
+		go func() {
+			for t := time.NewTicker(30 * time.Second); ; <-t.C {
+				if err := dnsAct.Flush(); err != nil {
+					log.Printf("dns: save: %v", err)
+				}
+				dnsAct.Prune(time.Now())
+			}
+		}()
+	}
+
 	srv, err := portal.New(cfg, portal.Deps{
 		Dir: dir, Pw: pw, Sessions: auth.New(key, 7*24*time.Hour), Invites: invites, Store: st,
-		Health: checker, History: hist, Activity: activity, Identities: firewall.NewIdentities(), LAN: lan, Self: self,
+		Health: checker, History: hist, Activity: activity, Identities: firewall.NewIdentities(),
+		Repos: code, DNS: dnsSrv, DNSActivity: dnsAct, LAN: lan, Self: self,
 	})
 	if err != nil {
 		log.Fatalf("portal: %v", err)

@@ -1,0 +1,25 @@
+{{define "title"}}Settings · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$r := .R}}
+{{template "repohead" .}}
+<div class="cols">
+  <section class="card">
+    <h2>About and access</h2>
+    <form method="post" action="/code/{{$r.Repo.Name}}/settings">
+      <label>Description<input name="description" value="{{$r.Repo.Description}}" maxlength="200"></label>
+      <fieldset><legend>Who can see and push to it</legend>
+        {{range .Groups}}{{if ne .ID $.AdminsID}}<label class="check"><input type="checkbox" name="group" value="{{.ID}}"{{if index $.Selected .ID}} checked{{end}}> {{.DisplayName}}</label>{{end}}{{end}}
+        <small class="muted">Admins can always use every repository.</small>
+      </fieldset>
+      <button class="primary">Save</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2 class="bad">Delete repository</h2>
+    <p class="muted">This deletes {{$r.Repo.Name}} and its whole history from Postern. It can't be undone, so make sure someone has a clone first.</p>
+    <form method="post" action="/code/{{$r.Repo.Name}}/settings/delete" data-confirm="Delete {{$r.Repo.Name}} for good?">
+      <label>Type <b>{{$r.Repo.Name}}</b> to confirm<input name="confirm" required autocomplete="off"></label>
+      <button class="danger">Delete repository</button>
+    </form>
+  </section>
+</div>
+{{end}}

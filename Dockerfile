@@ -7,6 +7,7 @@ RUN CGO_ENABLED=0 go build -o /postern ./cmd/postern
 
 # Alpine (not distroless) so gateway mode has the nft tool.
 FROM alpine:3.20
-RUN apk add --no-cache nftables ca-certificates
+# git (with git-http-backend) hosts the Code section's repositories.
+RUN apk add --no-cache nftables ca-certificates git
 COPY --from=build /postern /usr/local/bin/postern
 ENTRYPOINT ["/usr/local/bin/postern"]

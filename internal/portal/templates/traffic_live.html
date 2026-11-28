@@ -1,0 +1,74 @@
+{{define "title"}}Live · Traffic · Postern{{end}}
+{{define "content"}}
+<p><a href="/admin/traffic">← Traffic</a></p>
+<div class="pagehead">
+  <div>
+    <h1><span class="pulse big" aria-hidden="true"></span> Live lookups</h1>
+    <p class="muted">Every lookup as it happens, newest at the top.</p>
+  </div>
+</div>
+<form class="livebar card" id="livefilters">
+  <label>Device
+    <select name="device">
+      <option value="">All devices</option>
+      {{range .Devices}}<option value="{{.IP}}"{{if eq .IP $.Device}} selected{{end}}>{{.Label}}{{if ne .Label .IP}} ({{.IP}}){{end}}</option>{{end}}
+      {{if .Device}}<option value="{{.Device}}" selected>{{.Device}}</option>{{end}}
+    </select></label>
+  <label class="check"><input type="checkbox" name="blocked" value="1"{{if .OnlyBlocked}} checked{{end}}> Only blocked</label>
+  <label class="check"><input type="checkbox" id="sites"> Group by site</label>
+  <div class="grow"></div>
+  <button type="button" id="pause">Pause</button>
+  <span class="muted small" id="count" aria-live="polite"></span>
+</form>
+<div class="card flush">
+  <table class="list livetable small">
+    <thead><tr><th>Time</th><th>Device</th><th>Looked up</th><th>Answer</th></tr></thead>
+    <tbody id="rows"><tr class="waiting"><td colspan="4" class="muted">Waiting for lookups…</td></tr></tbody>
+  </table>
+</div>
+<script>
+(function () {
+  var form = document.getElementById('livefilters'), rows = document.getElementById('rows');
+  var pauseBtn = document.getElementById('pause'), count = document.getElementById('count'), sites = document.getElementById('sites');
+  var after = 0, paused = false, shown = 0, MAX = 300;
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function reset() { after = 0; shown = 0; rows.innerHTML = ''; rows.appendChild(el('tr', 'waiting')).appendChild(el('td', 'muted', 'Waiting for lookups…')).colSpan = 4; tick(); }
+  function row(q) {
+    var tr = el('tr', q.blocked ? 'blockedrow fresh' : 'fresh');
+    tr.appendChild(el('td', 'nowrap mono', q.time));
+    var d = el('td'); var a = el('a', null, q.device); a.href = '/admin/traffic/device/' + encodeURIComponent(q.ip); d.appendChild(a); tr.appendChild(d);
+    var n = el('td', 'wrapname');
+    n.appendChild(el('span', sites.checked ? '' : 'mono', sites.checked ? q.site : q.name));
+    if (!sites.checked) n.appendChild(el('span', 'muted', ' ' + q.type));
+    tr.appendChild(n);
+    var r = el('td', 'small');
+    if (q.blocked) r.appendChild(el('span', 'chip bad', 'blocked'));
+    else if (q.result !== 'ok') r.appendChild(el('span', 'chip warn', q.result));
+    else {
+      var ips = (q.answer || []).filter(function (x) { return x.indexOf('→') !== 0; });
+      r.appendChild(el('span', 'muted mono', (ips.length ? ips[0] + (ips.length > 1 ? ' +' + (ips.length - 1) : '') : 'no address') + ' · ' + q.ms + ' ms'));
+    }
+    tr.appendChild(r);
+    return tr;
+  }
+  function tick() {
+    if (paused) return;
+    var p = new URLSearchParams(new FormData(form)); p.set('after', after);
+    fetch('/admin/traffic/live.json?' + p, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (list) {
+      if (!list.length) return;
+      var w = rows.querySelector('.waiting'); if (w) w.remove();
+      for (var i = list.length - 1; i >= 0; i--) { rows.insertBefore(row(list[i]), rows.firstChild); shown++; }
+      after = list[0].t;
+      while (rows.children.length > MAX) rows.lastChild.remove();
+      count.textContent = shown + ' since you opened this page';
+    }).catch(function () {});
+  }
+  form.addEventListener('change', function (e) {
+    var p = new URLSearchParams(new FormData(form)); history.replaceState(null, '', '?' + p); reset();
+  });
+  form.addEventListener('submit', function (e) { e.preventDefault(); });
+  pauseBtn.addEventListener('click', function () { paused = !paused; pauseBtn.textContent = paused ? 'Resume' : 'Pause'; if (!paused) tick(); });
+  tick(); setInterval(tick, 2000);
+})();
+</script>
+{{end}}

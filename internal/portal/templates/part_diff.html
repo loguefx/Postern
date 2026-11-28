@@ -1,0 +1,73 @@
+{{define "diff"}}{{$d := .Diff}}{{$view := .View}}
+<div class="diffbar">
+  <div>
+    <b>{{len $d.Files}} {{if eq (len $d.Files) 1}}file{{else}}files{{end}} changed</b>
+    <span class="plus">+{{$d.Added}}</span> <span class="minus">−{{$d.Removed}}</span>
+  </div>
+  <div class="diffopts">
+    <span class="segs" role="group" aria-label="Layout">
+      <a class="seg" href="{{.Links.Inline}}"{{if eq $view "inline"}} aria-current="true"{{end}}>Inline</a>
+      <a class="seg" href="{{.Links.Split}}"{{if eq $view "split"}} aria-current="true"{{end}}>Side by side</a>
+    </span>
+    {{if .Whole}}<a class="seg" href="{{.Links.Changes}}">Show only changes</a>
+    {{else}}<a class="seg" href="{{.Links.Whole}}" title="Show every line, including the ones that weren't touched">Show whole files</a>{{end}}
+  </div>
+</div>
+
+{{if $d.Files}}
+<details class="card filelist" open>
+  <summary>Changed files</summary>
+  <ul>
+  {{range $i, $f := $d.Files}}
+    <li><a href="#file-{{$i}}"><span class="fstatus {{$f.Status}}" title="{{$f.Status}}"></span>
+      {{if eq $f.Status "renamed"}}<span class="muted">{{$f.OldPath}} →</span> {{end}}{{$f.Path}}</a>
+      <span class="counts">{{if $f.Binary}}<span class="muted">binary</span>{{else}}<span class="plus">+{{$f.Added}}</span> <span class="minus">−{{$f.Removed}}</span>{{end}}
+      <span class="bars" aria-hidden="true">{{range bars $f.Added $f.Removed}}<i class="{{.}}"></i>{{end}}</span></span></li>
+  {{end}}
+  </ul>
+</details>
+{{else}}
+<p class="muted">No files changed.</p>
+{{end}}
+
+{{range $i, $f := $d.Files}}
+<details class="filediff" id="file-{{$i}}" open>
+  <summary>
+    <span class="fstatus {{$f.Status}}"></span>
+    <span class="fname">{{if eq $f.Status "renamed"}}<span class="muted">{{$f.OldPath}} →</span> {{end}}{{$f.Path}}</span>
+    <span class="tag {{$f.Status}}">{{if eq $f.Status "added"}}Added{{else if eq $f.Status "deleted"}}Deleted{{else if eq $f.Status "renamed"}}Renamed{{else}}Modified{{end}}</span>
+    <span class="counts">{{if not $f.Binary}}<span class="plus">+{{$f.Added}}</span> <span class="minus">−{{$f.Removed}}</span>{{end}}</span>
+  </summary>
+  {{if $f.Binary}}<p class="diffnote">Binary file, not shown.</p>
+  {{else if $f.TooBig}}<p class="diffnote">This change is too big to show here ({{$f.Added}} added, {{$f.Removed}} removed). Clone the repository to see it.</p>
+  {{else if not $f.Hunks}}<p class="diffnote">{{if eq $f.Status "renamed"}}Moved without changes.{{else}}Only the file mode changed.{{end}}</p>
+  {{else if eq $view "split"}}
+  <div class="scroll"><table class="diff split">
+    <colgroup><col class="lncol"><col><col class="lncol"><col></colgroup>
+    {{range $f.Hunks}}
+    <tr class="hunk"><td colspan="4">{{.Header}}</td></tr>
+    {{range .Split}}
+      {{if and .Left (eq .Left.Kind "note")}}<tr class="note"><td colspan="4">{{.Left.Text}}</td></tr>
+      {{else}}<tr>
+        {{with .Left}}<td class="ln {{.Kind}}">{{.Old}}</td><td class="code {{.Kind}}">{{.Text}}</td>{{else}}<td class="ln blank"></td><td class="code blank"></td>{{end}}
+        {{with .Right}}<td class="ln {{.Kind}}">{{.New}}</td><td class="code {{.Kind}}">{{.Text}}</td>{{else}}<td class="ln blank"></td><td class="code blank"></td>{{end}}
+      </tr>{{end}}
+    {{end}}
+    {{end}}
+  </table></div>
+  {{else}}
+  <div class="scroll"><table class="diff inline">
+    <colgroup><col class="lncol"><col class="lncol"><col></colgroup>
+    {{range $f.Hunks}}
+    <tr class="hunk"><td colspan="3">{{.Header}}</td></tr>
+    {{range .Lines}}
+      {{if eq .Kind "note"}}<tr class="note"><td colspan="3">{{.Text}}</td></tr>
+      {{else}}<tr class="{{.Kind}}"><td class="ln">{{if .Old}}{{.Old}}{{end}}</td><td class="ln">{{if .New}}{{.New}}{{end}}</td><td class="code">{{.Text}}</td></tr>{{end}}
+    {{end}}
+    {{end}}
+  </table></div>
+  {{end}}
+</details>
+{{end}}
+{{if $d.Truncated}}<p class="flash err">This diff is very large, so the rest of it isn't shown. Clone the repository to see everything.</p>{{end}}
+{{end}}

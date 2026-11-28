@@ -6,6 +6,8 @@
   <title>{{block "title" .}}Postern{{end}}</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
+  {{if eq .Section "code"}}<link rel="stylesheet" href="/static/code.css">{{end}}
+  {{if hasPrefix .Path "/admin/traffic"}}<link rel="stylesheet" href="/static/traffic.css">{{end}}
 </head>
 <body>
   <header class="top">
@@ -13,6 +15,7 @@
     {{with .Me}}
     <nav>
       <a href="/"{{if eq $.Section "home"}} aria-current="page"{{end}}>Home</a>
+      <a href="/code"{{if eq $.Section "code"}} aria-current="page"{{end}}>Code</a>
       {{if .IsAdmin}}
       <a href="/admin/people"{{if eq $.Section "people"}} aria-current="page"{{end}}>People</a>
       <a href="/admin/apps"{{if eq $.Section "apps"}} aria-current="page"{{end}}>Apps</a>
@@ -35,6 +38,7 @@
   {{else if eq .Section "network"}}
   <nav class="sub wrap" aria-label="Network">
     <a href="/admin/network"{{if eq .Path "/admin/network"}} aria-current="page"{{end}}>Devices</a>
+    <a href="/admin/traffic"{{if hasPrefix .Path "/admin/traffic"}} aria-current="page"{{end}}>Traffic</a>
     <a href="/admin/firewall"{{if eq .Path "/admin/firewall"}} aria-current="page"{{end}}>Firewall</a>
     <span class="hint">What's on your network, and what it may reach</span>
   </nav>

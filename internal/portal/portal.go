@@ -24,11 +24,13 @@ import (
 	"postern/internal/auth"
 	"postern/internal/config"
 	"postern/internal/directory"
+	"postern/internal/dns"
 	"postern/internal/firewall"
 	"postern/internal/health"
 	"postern/internal/history"
 	"postern/internal/invite"
 	"postern/internal/ldapproxy"
+	"postern/internal/repos"
 	"postern/internal/store"
 )
 
@@ -36,17 +38,20 @@ import (
 var assets embed.FS
 
 type Deps struct {
-	Dir        *directory.Client
-	Pw         directory.Passworder
-	Sessions   *auth.Sessions
-	Invites    *invite.Store
-	Store      *store.Store
-	Health     *health.Checker
-	History    *history.Store
-	Activity   *ldapproxy.Activity
-	Identities *firewall.Identities
-	LAN        netip.Prefix
-	Self       netip.Addr
+	Dir         *directory.Client
+	Pw          directory.Passworder
+	Sessions    *auth.Sessions
+	Invites     *invite.Store
+	Store       *store.Store
+	Health      *health.Checker
+	History     *history.Store
+	Activity    *ldapproxy.Activity
+	Identities  *firewall.Identities
+	Repos       *repos.Store
+	DNS         *dns.Server
+	DNSActivity *dns.Activity
+	LAN         netip.Prefix
+	Self        netip.Addr
 }
 
 type Server struct {
@@ -60,7 +65,8 @@ type Server struct {
 	fwMu      sync.Mutex
 	lastApply applyResult
 
-	probed sync.Map // app id+url -> already asked "what are you?"
+	probed  sync.Map // app id+url -> already asked "what are you?"
+	gitAuth sync.Map // sha256(uid, password) -> time.Time until which it's trusted
 }
 
 type applyResult struct {
@@ -104,12 +110,14 @@ func New(cfg *config.Config, deps Deps) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	// templates/part_*.html are shared pieces (like the diff view), available to every page.
+	partials, _ := fs.Glob(assets, "templates/part_*.html")
 	for _, f := range files {
 		name := path.Base(f)
-		if name == "layout.html" {
+		if name == "layout.html" || strings.HasPrefix(name, "part_") {
 			continue
 		}
-		t, err := template.New("layout.html").Funcs(funcs).ParseFS(assets, "templates/layout.html", f)
+		t, err := template.New("layout.html").Funcs(funcs).ParseFS(assets, append([]string{"templates/layout.html", f}, partials...)...)
 		if err != nil {
 			return nil, fmt.Errorf("template %s: %w", name, err)
 		}
@@ -177,6 +185,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /admin/invites", s.admin(s.invitesList))
 	mux.HandleFunc("POST /admin/invites", s.admin(s.invitesCreate))
 	mux.HandleFunc("POST /admin/invites/{token}/revoke", s.admin(s.invitesRevoke))
+	// Code: git repositories (web UI) and clone/push over HTTP
+	s.codeRoutes(mux)
+	s.trafficRoutes(mux)
+	mux.HandleFunc("/git/", s.gitHTTP)
 
 	// Rejects cross-site form posts (CSRF) using Sec-Fetch-Site / Origin.
 	return securityHeaders(http.NewCrossOriginProtection().Handler(mux))
@@ -289,6 +301,7 @@ func isOwner(u directory.User) bool {
 
 type user struct {
 	ID, Name string
+	Email    string
 	Groups   map[int]bool
 	Admin    bool
 }
@@ -302,12 +315,16 @@ func (s *Server) currentUser(r *http.Request) *user {
 	if !ok {
 		return nil
 	}
-	// Looked up on every request, so removing someone or changing their groups takes effect immediately.
-	lu, err := s.Dir.User(r.Context(), uid)
+	return s.loadUser(r.Context(), uid)
+}
+
+// loadUser is looked up on every request, so removing someone or changing their groups takes effect immediately.
+func (s *Server) loadUser(ctx context.Context, uid string) *user {
+	lu, err := s.Dir.User(ctx, uid)
 	if err != nil {
 		return nil
 	}
-	u := &user{ID: lu.ID, Name: displayName(lu), Groups: map[int]bool{}, Admin: isOwner(lu)}
+	u := &user{ID: lu.ID, Name: displayName(lu), Email: lu.Email, Groups: map[int]bool{}, Admin: isOwner(lu)}
 	for _, g := range lu.Groups {
 		u.Groups[g.ID] = true
 		if g.DisplayName == directory.AdminsGroup {
@@ -466,8 +483,11 @@ func section(p string) string {
 		return "people"
 	case strings.HasPrefix(p, "/admin/apps"):
 		return "apps"
-	case strings.HasPrefix(p, "/admin/network"), strings.HasPrefix(p, "/admin/devices"), strings.HasPrefix(p, "/admin/firewall"):
+	case strings.HasPrefix(p, "/admin/network"), strings.HasPrefix(p, "/admin/devices"), strings.HasPrefix(p, "/admin/firewall"),
+		strings.HasPrefix(p, "/admin/traffic"):
 		return "network"
+	case p == "/code" || strings.HasPrefix(p, "/code/"):
+		return "code"
 	}
 	return "home"
 }

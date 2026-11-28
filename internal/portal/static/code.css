@@ -1,0 +1,154 @@
+/* ---- Code: repositories, files, commits, diffs ---- */
+:root {
+  --add-bg: #e6f6ec; --add-ln: #cdeed9; --add-fg: #116329;
+  --del-bg: #fdecec; --del-ln: #f8d4d4; --del-fg: #a1261d;
+  --hunk-bg: #eef4fb; --hunk-fg: #3d5a80; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --add-bg: #12301f; --add-ln: #17402a; --add-fg: #6fdc95;
+  --del-bg: #3a1a1c; --del-ln: #4a2023; --del-fg: #ff9a92;
+  --hunk-bg: #16263d; --hunk-fg: #9cb8dd;
+} }
+a.button, summary.button { display: inline-block; font: inherit; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--card); color: var(--text); text-decoration: none; cursor: pointer; white-space: nowrap; }
+a.button:hover, summary.button:hover { border-color: var(--teal); }
+a.button.small { padding: 4px 10px; font-size: .85rem; }
+a.button.primary, summary.button.primary { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 600; }
+.grow { flex: 1; min-width: 0; }
+.right { text-align: right; }
+.glyph.small { width: 40px; height: 40px; border-radius: 10px; font-size: 1.1rem; flex: none; }
+
+/* repo list */
+.repolist { display: grid; gap: 10px; }
+a.reporow { display: flex; gap: 14px; align-items: center; padding: 14px 16px; background: var(--card); border: 1px solid var(--line);
+  border-radius: 14px; color: inherit; text-decoration: none; }
+a.reporow:hover { border-color: var(--teal-2); }
+
+/* repo header */
+.repohead { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px; }
+.repotitle { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.repotitle h1 { margin: 0; font-size: 1.35rem; overflow-wrap: anywhere; }
+.repotitle h1 a { color: inherit; text-decoration: none; } .repotitle h1 a:hover { color: var(--teal); }
+.repotitle p { margin: 2px 0 0; }
+details.clone { position: relative; }
+details.clone > summary { list-style: none; } details.clone > summary::-webkit-details-marker { display: none; }
+details.clone > summary::after { content: " \25BE"; font-size: .8em; }
+.clonebox { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; width: min(480px, calc(100vw - 32px)); box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+.clonebox .copyrow code { background: var(--bg); padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); }
+.clonebox p { margin: 6px 0 0; }
+nav.repotabs { margin-top: 8px; }
+
+/* toolbar, breadcrumbs, branch picker */
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
+.branchpick { margin: 0; }
+.branchpick select { margin: 0; padding: 6px 10px; width: auto; max-width: 240px; font-size: .9rem; }
+.crumbs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-weight: 600; overflow-wrap: anywhere; }
+.crumbs span { color: var(--muted); font-weight: 400; } .crumbs a { text-decoration: none; }
+
+/* cards that hold tables edge to edge */
+.card.flush { padding: 0; overflow: hidden; }
+.lastcommit, .commitline { display: flex; gap: 12px; align-items: center; padding: 12px 16px; }
+.lastcommit { background: color-mix(in srgb, var(--teal) 6%, var(--card)); border-bottom: 1px solid var(--line); }
+.commitline + .commitline { border-top: 1px solid var(--line); }
+.commitline.bare { padding: 0; } .commitline h2 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.avatar { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: .9rem;
+  color: #fff; background: linear-gradient(160deg, var(--teal-2), #1a7f86); }
+a.subject { color: var(--text); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+a.subject:hover { color: var(--teal); text-decoration: underline; }
+a.sha, .sha { font: .85rem var(--mono); padding: 2px 8px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none;
+  color: var(--text); background: var(--bg); white-space: nowrap; }
+a.sha:hover { border-color: var(--teal); }
+.commitacts { display: flex; gap: 8px; align-items: center; }
+h2.dayhead { font-size: .9rem; color: var(--muted); font-weight: 600; margin: 20px 0 8px; }
+.dayhead.inset { padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.pager { display: flex; gap: 10px; justify-content: center; margin-top: 16px; }
+
+/* file browser */
+table.files td { padding: 9px 16px; border-top: 1px solid var(--line); }
+table.files tr:first-child td { border-top: 0; }
+table.files a { color: var(--text); text-decoration: none; } table.files a:hover { color: var(--teal); text-decoration: underline; }
+.ficon { display: inline-block; width: 16px; height: 13px; margin-right: 10px; vertical-align: -1px; border-radius: 2px; }
+.ficon.tree { background: var(--teal); clip-path: polygon(0 0, 40% 0, 50% 18%, 100% 18%, 100% 100%, 0 100%); }
+.ficon.blob { width: 12px; height: 15px; margin: 0 12px 0 2px; border: 1.5px solid var(--muted); border-radius: 2px; vertical-align: -2px; }
+.ficon.commit { border: 1.5px dashed var(--muted); }
+.filehead { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 10px 16px;
+  border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 60%, var(--card)); }
+.fileactions { display: flex; gap: 6px; flex-wrap: wrap; } .fileactions form { margin: 0; }
+.readme .filehead { margin: -20px -20px 12px; border-radius: 16px 16px 0 0; }
+pre.readmetext, pre.commitbody { white-space: pre-wrap; overflow-wrap: anywhere; font: .9rem/1.55 var(--mono); margin: 0; }
+pre.commitbody { margin-top: 12px; padding: 12px; background: var(--bg); border-radius: 10px; }
+pre.cmds { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font: .85rem/1.6 var(--mono); overflow-x: auto; margin: 6px 0 8px; }
+h3 { font-size: 1rem; margin: 0 0 4px; } h3.gap { margin-top: 20px; }
+.imgview { padding: 24px; text-align: center; background: repeating-conic-gradient(var(--bg) 0% 25%, var(--card) 0% 50%) 50% / 20px 20px; }
+.imgview img { max-width: 100%; height: auto; }
+.diffnote { padding: 16px; margin: 0; color: var(--muted); }
+
+/* code listing (file view) */
+table.code { border-collapse: collapse; width: 100%; font: .85rem/1.55 var(--mono); }
+table.code td { padding: 0 12px; vertical-align: top; }
+table.code td.code { white-space: pre; tab-size: 4; width: 100%; }
+table.code td.ln { text-align: right; user-select: none; width: 1%; min-width: 48px; border-right: 1px solid var(--line); }
+table.code td.ln a { color: var(--muted); text-decoration: none; } table.code td.ln a:hover { color: var(--teal); }
+table.code tr:target td { background: color-mix(in srgb, var(--st-warning) 22%, var(--card)); }
+
+/* editor */
+.pathfield { flex: 1; margin: 0; } .pathfield input { margin: 0; font-family: var(--mono); font-size: .9rem; }
+textarea.codearea { display: block; width: 100%; min-height: 420px; border: 0; padding: 14px 16px; resize: vertical;
+  font: .875rem/1.55 var(--mono); tab-size: 4; color: var(--text); background: var(--card); white-space: pre; overflow: auto; }
+textarea.codearea:focus { outline: 2px solid var(--teal-2); outline-offset: -2px; }
+.commitform .actions { display: flex; gap: 10px; align-items: center; }
+
+/* commit page */
+.commithead { margin: 12px 0 16px; }
+.commitmeta { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px; color: var(--muted); align-items: center; }
+.commitmeta code { color: var(--text); }
+
+/* compare */
+.compareform { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 12px 0 8px; padding: 14px 16px; }
+.compareform label { margin: 0; } .compareform select { min-width: 160px; }
+.compareform .arrow { padding-bottom: 10px; color: var(--muted); }
+
+/* diff summary */
+.plus { color: var(--add-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.minus { color: var(--del-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.diffbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 8px 0 12px; }
+.diffopts { display: flex; gap: 8px; flex-wrap: wrap; } .segs { display: inline-flex; gap: 4px; }
+details.filelist { padding: 12px 16px; margin-bottom: 16px; }
+details.filelist summary { font-weight: 600; color: var(--text); }
+details.filelist ul { list-style: none; margin: 8px 0 0; padding: 0; }
+details.filelist li { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); }
+details.filelist li a { color: var(--text); text-decoration: none; overflow-wrap: anywhere; font: .875rem var(--mono); }
+details.filelist li a:hover { color: var(--teal); }
+.counts { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; font-size: .85rem; }
+.bars { display: inline-flex; gap: 2px; margin-left: 4px; }
+.bars i { width: 8px; height: 8px; border-radius: 2px; background: var(--st-none); }
+.bars i.add { background: var(--add-fg); } .bars i.del { background: var(--del-fg); }
+.fstatus { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--hunk-fg); flex: none; }
+.fstatus.added { background: var(--add-fg); } .fstatus.deleted { background: var(--del-fg); } .fstatus.renamed { background: var(--amber); }
+.tag { font-size: .75rem; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; color: var(--hunk-fg); white-space: nowrap; }
+.tag.added { color: var(--add-fg); } .tag.deleted { color: var(--del-fg); } .tag.renamed { color: var(--amber); }
+
+/* per-file diff: untouched lines stay plain, added lines are green, removed lines are red */
+details.filediff { background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 16px; overflow: hidden; scroll-margin-top: 12px; }
+details.filediff > summary { display: flex; gap: 10px; align-items: center; padding: 10px 16px; color: var(--text);
+  background: color-mix(in srgb, var(--bg) 60%, var(--card)); border-bottom: 1px solid var(--line); }
+details.filediff:not([open]) > summary { border-bottom: 0; }
+details.filediff .fname { flex: 1; min-width: 0; font: 600 .875rem var(--mono); overflow-wrap: anywhere; }
+table.diff { border-collapse: collapse; width: 100%; font: .82rem/1.55 var(--mono); }
+table.diff col.lncol { width: 1%; }
+table.diff td { padding: 0 10px; vertical-align: top; }
+table.diff td.ln { text-align: right; color: var(--muted); user-select: none; min-width: 44px; white-space: nowrap; border-right: 1px solid var(--line); }
+table.diff td.code { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+table.diff td.code::before { display: inline-block; width: 1.2em; color: var(--muted); user-select: none; content: " "; }
+table.diff tr.add td, table.diff td.add { background: var(--add-bg); }
+table.diff tr.add td.ln, table.diff td.ln.add { background: var(--add-ln); color: var(--add-fg); }
+table.diff tr.add td.code::before, table.diff td.code.add::before { content: "+"; color: var(--add-fg); }
+table.diff tr.del td, table.diff td.del { background: var(--del-bg); }
+table.diff tr.del td.ln, table.diff td.ln.del { background: var(--del-ln); color: var(--del-fg); }
+table.diff tr.del td.code::before, table.diff td.code.del::before { content: "\2212"; color: var(--del-fg); }
+table.diff tr.hunk td { background: var(--hunk-bg); color: var(--hunk-fg); padding: 4px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+table.diff tr.note td { color: var(--muted); font-style: italic; padding: 2px 12px; }
+table.diff td.blank { background: color-mix(in srgb, var(--bg) 70%, var(--card)); }
+table.diff.split td.code { width: 50%; }
+table.diff.split td.ln + td.code { border-right: 1px solid var(--line); }
+@media (max-width: 600px) { .clonebox { right: auto; left: 0; } .commitacts .button { display: none; } }

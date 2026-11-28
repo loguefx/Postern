@@ -92,7 +92,14 @@ type State struct {
 	Categories []Category `json:"categories"`
 	Devices    []Device   `json:"devices"`
 	// Unknown is the policy for devices with no category.
-	UnknownPolicy Policy `json:"unknown_policy,omitempty"`
+	UnknownPolicy Policy      `json:"unknown_policy,omitempty"`
+	DNS           DNSSettings `json:"dns"`
+}
+
+// DNSSettings are the network name server's choices, made on the Traffic page.
+type DNSSettings struct {
+	Upstreams []string `json:"upstreams,omitempty"` // where lookups go; empty = Postern's defaults
+	Blocked   []string `json:"blocked,omitempty"`   // sites nobody on the network can look up
 }
 
 func (s *State) App(id string) *App {

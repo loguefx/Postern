@@ -17,7 +17,18 @@ type Config struct {
 	Directory Directory `yaml:"directory"`
 	LDAPProxy LDAPProxy `yaml:"ldap_proxy"`
 	Firewall  Firewall  `yaml:"firewall"`
+	DNS       DNS       `yaml:"dns"`
 }
+
+// DNS is Postern's name server for the network. Point your router's DHCP
+// "DNS server" at Postern to see which sites each device looks up.
+type DNS struct {
+	Enabled  *bool  `yaml:"enabled"`   // default true
+	Listen   string `yaml:"listen"`    // default ":53"
+	KeepDays int    `yaml:"keep_days"` // how long to keep lookup history (default 30)
+}
+
+func (d DNS) On() bool { return d.Enabled == nil || *d.Enabled }
 
 type Server struct {
 	Listen  string `yaml:"listen"`
@@ -72,6 +83,12 @@ func Load(path string) (*Config, error) {
 	}
 	if c.Directory.AdminUser == "" {
 		c.Directory.AdminUser = "admin"
+	}
+	if c.DNS.Listen == "" {
+		c.DNS.Listen = ":53"
+	}
+	if c.DNS.KeepDays <= 0 {
+		c.DNS.KeepDays = 30
 	}
 	if c.LDAPProxy.Listen == "" {
 		c.LDAPProxy.Listen = ":3890"

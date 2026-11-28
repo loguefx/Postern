@@ -1,0 +1,22 @@
+{{define "title"}}{{.Commit.Subject}} · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$r := .R}}{{$c := .Commit}}
+{{template "repohead" .}}
+<div class="card commithead">
+  <div class="commitline bare">
+    <div class="avatar" aria-hidden="true">{{initial $c.Author}}</div>
+    <div class="grow">
+      <h2>{{$c.Subject}}</h2>
+      <div class="muted small">{{$c.Author}} committed {{ago $c.When}} · {{when $c.When}}</div>
+    </div>
+    <a class="button small" href="{{.Browse}}">Browse files</a>
+  </div>
+  {{with $c.Body}}<pre class="commitbody">{{.}}</pre>{{end}}
+  <div class="commitmeta small">
+    <span>Commit <code id="sha">{{$c.Hash}}</code> <button type="button" class="link small" data-copy="sha">Copy</button></span>
+    {{with $c.Parents}}<span>{{if gt (len .) 1}}Parents{{else}}Parent{{end}} {{range .}}<a class="sha" href="/code/{{$r.Repo.Name}}/commit/{{.}}">{{shortsha .}}</a> {{end}}</span>
+    {{else}}<span class="muted">First commit</span>{{end}}
+  </div>
+</div>
+{{if gt (len $c.Parents) 1}}<p class="muted small">This is a merge. Changes are shown against the first parent.</p>{{end}}
+{{template "diff" .}}
+{{end}}

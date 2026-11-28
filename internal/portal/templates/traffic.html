@@ -1,0 +1,97 @@
+{{define "title"}}Traffic · Postern{{end}}
+{{define "content"}}
+<div class="pagehead">
+  <div>
+    <h1>Traffic</h1>
+    <p class="muted">Which sites each device on your network looks up. Every app and website starts with a lookup, so this shows what's being used, when, and by which device.</p>
+  </div>
+  <div class="headactions">
+    <a class="button" href="/admin/traffic/live"><span class="pulse" aria-hidden="true"></span> Live</a>
+    <a class="button" href="/admin/traffic/setup">Setup</a>
+  </div>
+</div>
+
+{{if not .On}}<p class="flash err">Postern's DNS is turned off in postern.yaml (<code>dns: enabled: false</code>), so nothing new is recorded.</p>
+{{else if .Status.Err}}<p class="flash err"><b>Postern's DNS isn't running.</b> {{.Status.Err}}</p>{{end}}
+
+{{if .Empty}}
+<section class="card highlight setupcta">
+  <h2>See what your devices look up</h2>
+  <p>Postern can be your network's DNS server, the service every device asks to turn names like <b>netflix.com</b> into addresses.
+     Once your router hands Postern out as the DNS server, this page fills in by itself.</p>
+  <p><a class="button primary" href="/admin/traffic/setup">Set it up (about 2 minutes)</a></p>
+</section>
+{{else}}
+
+{{template "periods" .}}
+
+<div class="tiles4">
+  <div class="stat"><span class="muted small">Lookups</span><span class="big">{{num .Sum.Total}}</span></div>
+  <div class="stat"><span class="muted small">Blocked</span><span class="big">{{num .Sum.Blocked}}</span><span class="muted small">{{pct .Sum.Blocked .Sum.Total}} of lookups</span></div>
+  <div class="stat"><span class="muted small">Devices</span><span class="big">{{len .Sum.Clients}}</span></div>
+  <div class="stat"><span class="muted small">Sites</span><span class="big">{{len .Sum.Sites}}{{if ge (len .Sum.Sites) 50}}+{{end}}</span></div>
+</div>
+
+{{template "lookupchart" .}}
+
+<div class="cols gap">
+  <section class="card">
+    <h2>Devices</h2>
+    <table class="list">
+      <thead><tr><th>Device</th><th class="qty">Lookups</th><th>Looks up most</th></tr></thead>
+      <tbody>
+      {{range .Clients}}
+        <tr>
+          <td><a href="/admin/traffic/device/{{.IP}}?days={{$.Days}}"><b>{{.Who.Label}}</b></a>
+            <div class="muted small">{{with .Who.Owner}}{{.}} · {{end}}{{if ne .Who.Label .IP}}{{.IP}} · {{end}}last {{ago .Last}}</div>
+            {{if not .Who.Known}}<div class="small"><a href="/admin/network">Name this device</a></div>{{end}}</td>
+          <td class="qty">{{num .Total}}{{if .Blocked}}<div class="bad small">{{num .Blocked}} blocked</div>{{end}}</td>
+          <td class="small">{{.TopSite}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </section>
+  <section class="card">
+    <h2>Top sites</h2>
+    {{template "sitelist" .}}
+  </section>
+</div>
+{{end}}
+
+<div class="cols gap">
+  <section class="card">
+    <h2>Blocked sites</h2>
+    <p class="muted small">Nobody on the network can open these, or anything under them (blocking <b>tiktok.com</b> also blocks <b>www.tiktok.com</b>).</p>
+    <form method="post" action="/admin/traffic/block" class="inline">
+      <input name="domain" placeholder="tiktok.com" aria-label="Site to block" autocomplete="off" spellcheck="false">
+      <button class="primary">Block</button>
+    </form>
+    <ul class="blocklist">
+    {{range .Blocklist}}
+      <li><span class="site">{{.}}</span>
+        <form method="post" action="/admin/traffic/unblock"><input type="hidden" name="domain" value="{{.}}"><button class="link small">Unblock</button></form></li>
+    {{else}}
+      <li class="muted">Nothing blocked.</li>
+    {{end}}
+    </ul>
+    {{with .RecentBlocked}}
+    <h3 class="gap">Recently blocked</h3>
+    <table class="list small">
+      {{range .}}<tr><td class="nowrap">{{ago .T}}</td><td><b>{{(call $.Names .Client).Label}}</b> tried <span class="site">{{.Name}}</span></td></tr>{{end}}
+    </table>
+    {{end}}
+  </section>
+  <section class="card">
+    <h2>Where lookups go</h2>
+    <p class="muted small">Postern asks these servers for the answers, in order. The defaults are Cloudflare (1.1.1.1) and Quad9 (9.9.9.9). You can use your router or ISP instead.</p>
+    <form method="post" action="/admin/traffic/upstreams">
+      <label><span class="sr">Upstream DNS servers</span>
+        <textarea name="upstreams" rows="3" class="mono" spellcheck="false">{{.Upstreams}}</textarea></label>
+      <button>Save</button>
+    </form>
+    <p class="muted small gap">{{if .Status.Listening}}<span class="dot up"></span> Answering on {{.Status.Addr}} since {{when .Status.Since}}.{{else}}<span class="dot down"></span> Not answering.{{end}}
+      History is kept for {{.KeepDays}} days and only admins can see it.</p>
+  </section>
+</div>
+{{end}}

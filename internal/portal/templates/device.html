@@ -2,6 +2,7 @@
 {{define "content"}}
 <p><a href="/admin/network">← Devices</a></p>
 <h1>{{.Device.Label}}</h1>
+<p><a class="chip" href="/admin/traffic/device/{{.Device.IP}}">See what it looks up →</a></p>
 <p class="muted">{{.Device.IP}} · {{.Device.MAC}}{{with .Device.Hostname}} · {{.}}{{end}} · first seen {{when .Device.FirstSeen}}, last seen {{ago .Device.LastSeen}}</p>
 <div class="cols">
   <section class="card">

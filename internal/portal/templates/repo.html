@@ -1,0 +1,80 @@
+{{define "title"}}{{.R.Repo.Name}} · Code · Postern{{end}}
+{{define "content"}}{{$r := .R}}
+{{template "repohead" .}}
+
+{{if $r.Empty}}
+<section class="card">
+  <h2>This repository is empty</h2>
+  <p class="muted">Push some code to it, or <a href="/code/{{$r.Repo.Name}}/new">add a README in the browser</a>.</p>
+
+  <h3 class="gap">Push a folder you already have</h3>
+  <pre class="cmds" id="push-existing">cd my-project
+git init --initial-branch=main
+git remote add origin {{$r.CloneURL}}
+git add .
+git commit -m "First commit"
+git push --set-upstream origin main</pre>
+  <button type="button" class="small" data-copy="push-existing">Copy</button>
+
+  <h3 class="gap">Push a repository you already have</h3>
+  <pre class="cmds" id="push-repo">cd my-repo
+git remote add postern {{$r.CloneURL}}
+git push --set-upstream postern --all
+git push postern --tags</pre>
+  <button type="button" class="small" data-copy="push-repo">Copy</button>
+
+  <h3 class="gap">Start from scratch</h3>
+  <pre class="cmds" id="push-new">git clone {{$r.CloneURL}}
+cd {{$r.Repo.Name}}
+echo "# {{$r.Repo.Name}}" &gt; README.md
+git add README.md
+git commit -m "Add README"
+git push --set-upstream origin main</pre>
+  <button type="button" class="small" data-copy="push-new">Copy</button>
+</section>
+{{else}}
+
+<div class="toolbar">
+  {{template "branchpicker" .}}
+  <nav class="crumbs" aria-label="Path">
+    <a href="/code/{{$r.Repo.Name}}{{$r.Q}}">{{$r.Repo.Name}}</a>
+    {{range .Crumbs}}<span>/</span><a href="{{$r.Link "tree" .Path}}">{{.Name}}</a>{{end}}
+  </nav>
+  <div class="grow"></div>
+  {{if and $r.CanEdit $r.IsBranch}}<a class="button small" href="/code/{{$r.Repo.Name}}/new?ref={{$r.Ref}}{{with .Dir}}&amp;dir={{.}}{{end}}">+ New file</a>{{end}}
+  <a class="button small" href="/code/{{$r.Repo.Name}}/commits?ref={{$r.Ref}}{{with .Dir}}&amp;path={{.}}{{end}}">History{{if not .Dir}} · {{.Count}}{{end}}</a>
+</div>
+
+<div class="card flush">
+  {{with .Last}}
+  <div class="lastcommit">
+    <div class="avatar" aria-hidden="true">{{initial .Author}}</div>
+    <div class="grow"><a class="subject" href="/code/{{$r.Repo.Name}}/commit/{{.Hash}}">{{.Subject}}</a>
+      <div class="muted small">{{.Author}} committed {{ago .When}}</div></div>
+    <a class="sha" href="/code/{{$r.Repo.Name}}/commit/{{.Hash}}" title="{{.Hash}}">{{.Short}}</a>
+  </div>
+  {{end}}
+  <table class="files">
+    {{with .Up}}<tr><td colspan="2"><a href="{{if eq . "."}}/code/{{$r.Repo.Name}}{{$r.Q}}{{else}}{{$r.Link "tree" .}}{{end}}" class="muted">..</a></td></tr>{{end}}
+    {{range .Entries}}
+    <tr>
+      <td><span class="ficon {{.Type}}" aria-hidden="true"></span>
+        {{if eq .Type "tree"}}<a href="{{$r.Link "tree" .Path}}">{{.Name}}</a>
+        {{else if eq .Type "commit"}}<span>{{.Name}}</span> <span class="muted small">submodule</span>
+        {{else}}<a href="{{$r.Link "blob" .Path}}">{{.Name}}</a>{{end}}</td>
+      <td class="muted small right">{{if eq .Type "blob"}}{{size .Size}}{{end}}</td>
+    </tr>
+    {{else}}
+    <tr><td class="muted">This folder is empty.</td></tr>
+    {{end}}
+  </table>
+</div>
+
+{{with .Readme}}
+<div class="card readme gap">
+  <div class="filehead"><b>{{.Name}}</b></div>
+  <pre class="readmetext">{{.Text}}</pre>
+</div>
+{{end}}
+{{end}}
+{{end}}

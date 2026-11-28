@@ -1,0 +1,41 @@
+{{define "repohead"}}{{$r := .R}}
+<div class="repohead">
+  <div class="repotitle">
+    <div class="glyph small">{{initial $r.Repo.Name}}</div>
+    <div>
+      <h1><a href="/code">Code</a> <span class="muted">/</span> <a href="/code/{{$r.Repo.Name}}">{{$r.Repo.Name}}</a></h1>
+      {{with $r.Repo.Description}}<p class="muted">{{.}}</p>{{end}}
+    </div>
+  </div>
+  <details class="clone">
+    <summary class="button primary">Clone</summary>
+    <div class="clonebox card">
+      <b>Clone with HTTP</b>
+      <div class="copyrow"><code id="clone-url">{{$r.CloneURL}}</code><button type="button" class="small" data-copy="clone-url">Copy</button></div>
+      <div class="copyrow"><code id="clone-cmd">git clone {{$r.CloneURL}}</code><button type="button" class="small" data-copy="clone-cmd">Copy</button></div>
+      <p class="muted small">Sign in with your Postern username and password when git asks.</p>
+    </div>
+  </details>
+</div>
+<nav class="sub repotabs" aria-label="Repository">
+  <a href="/code/{{$r.Repo.Name}}{{$r.Q}}"{{if eq $r.Tab "files"}} aria-current="page"{{end}}>Files</a>
+  <a href="/code/{{$r.Repo.Name}}/commits{{$r.Q}}"{{if eq $r.Tab "commits"}} aria-current="page"{{end}}>Commits</a>
+  <a href="/code/{{$r.Repo.Name}}/compare"{{if eq $r.Tab "compare"}} aria-current="page"{{end}}>Compare</a>
+  {{if $.Me.IsAdmin}}<a href="/code/{{$r.Repo.Name}}/settings"{{if eq $r.Tab "settings"}} aria-current="page"{{end}}>Settings</a>{{end}}
+</nav>
+{{end}}
+
+{{define "branchpicker"}}{{$r := .R}}
+{{if $r.Branches}}
+<form method="get" class="branchpick">
+  {{with .Filter}}<input type="hidden" name="path" value="{{.}}">{{end}}
+  <label class="sr" for="ref">Branch</label>
+  <select id="ref" name="ref" onchange="this.form.submit()">
+    {{range $r.Branches}}<option value="{{.}}"{{if eq . $r.Ref}} selected{{end}}>{{.}}</option>{{end}}
+    {{if not $r.IsBranch}}<option value="{{$r.Ref}}" selected>{{shortsha $r.Ref}}</option>{{end}}
+  </select>
+  <noscript><button class="small">Go</button></noscript>
+</form>
+{{end}}
+{{end}}
+

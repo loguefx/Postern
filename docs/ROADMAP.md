@@ -38,7 +38,8 @@ Useful on day one, and you don't have to replace your router.
 
 ## v4: Reach & ecosystem
 - [ ] WireGuard with per-user QR codes, revoked along with the account
-- [ ] DNS filtering with per-category blocklists
+- [x] DNS server with per-device lookup history, live view and a network-wide block list *(pulled forward)*
+- [ ] DNS filtering with per-category blocklists and subscribed lists (ads, trackers, adult)
 - [ ] Policy simulator ("who loses access to what?")
 - [ ] Docker labels / Proxmox API watcher ("New app detected: add & secure?")
 - [ ] Setup wizard that asks about intent and generates directory + groups + policy

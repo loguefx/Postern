@@ -1,0 +1,40 @@
+{{define "title"}}{{if .New}}New file{{else}}Edit {{.Orig}}{{end}} · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$r := .R}}
+{{template "repohead" .}}
+{{with .Error}}<p class="flash err" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/code/{{$r.Repo.Name}}/commit?ref={{$r.Ref}}" class="editor">
+  <input type="hidden" name="base" value="{{.Base}}">
+  <input type="hidden" name="ref" value="{{$r.Ref}}">
+  <input type="hidden" name="orig" value="{{.Orig}}">
+  {{if .New}}<input type="hidden" name="new" value="1">{{end}}
+  {{if .CRLF}}<input type="hidden" name="crlf" value="1">{{end}}
+  <div class="card flush">
+    <div class="filehead">
+      <label class="pathfield"><span class="sr">File path</span>
+        <input name="path" value="{{.Path}}" required placeholder="folder/file.txt" autocomplete="off" spellcheck="false"{{if .New}} autofocus{{end}}></label>
+      <span class="muted small">on <b>{{$r.Ref}}</b></span>
+    </div>
+    <textarea name="content" class="codearea" spellcheck="false" rows="24"{{if not .New}} autofocus{{end}}>
+{{.Content}}</textarea>
+  </div>
+  <div class="card gap commitform">
+    <h2>Commit changes</h2>
+    <label>Commit message<input name="message" value="{{.Message}}" placeholder="{{if .New}}Add a new file{{else}}Describe what you changed{{end}}" maxlength="500"></label>
+    <label>Branch<input name="branch" value="{{.Branch}}" spellcheck="false" autocomplete="off">
+      <small class="muted">Keep {{$r.Ref}} to commit straight to it, or type a new name to start a branch.</small></label>
+    <div class="actions">
+      <button class="primary">Commit changes</button>
+      <a class="button" href="{{if .New}}/code/{{$r.Repo.Name}}{{$r.Q}}{{else}}{{$r.Link "blob" .Orig}}{{end}}">Cancel</a>
+    </div>
+  </div>
+</form>
+<script>
+  // Tab inserts two spaces instead of leaving the editor.
+  document.querySelector('.codearea').addEventListener('keydown', function (e) {
+    if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault();
+    var s = this.selectionStart, t = this.selectionEnd;
+    this.setRangeText('  ', s, t, 'end');
+  });
+</script>
+{{end}}
