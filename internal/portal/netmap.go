@@ -25,6 +25,7 @@ func (s *Server) mapRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/network/links", m(s.zoneLink))
 	mux.HandleFunc("POST /admin/network/move", m(s.deviceMove))
 	mux.HandleFunc("POST /admin/devices/{mac}/onlysee", s.admin(s.deviceOnlySee))
+	mux.HandleFunc("POST /admin/network/device", s.admin(s.mapDeviceAction))
 	mux.HandleFunc("POST /admin/settings/features", s.admin(s.featuresSave))
 }
 
@@ -61,6 +62,17 @@ type mapData struct {
 	VLANs   bool        `json:"vlans"`
 	Gateway bool        `json:"gateway"`
 	Colors  []string    `json:"colors"`
+
+	People     []mapOpt `json:"people"`
+	Categories []mapOpt `json:"categories"`
+	Groups     []mapOpt `json:"groups"` // device kinds, in display order (id, label, icon)
+	DNS        bool     `json:"dns"`    // lookups are recorded (link to Traffic)
+}
+
+type mapOpt struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Icon  string `json:"icon,omitempty"`
 }
 
 type mapZone struct {
@@ -84,6 +96,22 @@ type mapDev struct {
 	Owner     string   `json:"owner,omitempty"`
 	OnNetwork bool     `json:"onNetwork"`
 	Only      []string `json:"only,omitempty"`
+
+	// Details for the device's popup.
+	Kind    string   `json:"kind"`
+	MAC2    string   `json:"-"`
+	Vendor  string   `json:"vendor,omitempty"`
+	Model   string   `json:"model,omitempty"`
+	AKA     []string `json:"aka,omitempty"`
+	Seen    string   `json:"seen"`  // "just now", "3 h ago"
+	First   string   `json:"first"` // when it first joined
+	OwnerID string   `json:"ownerID,omitempty"`
+	CatID   string   `json:"catID,omitempty"`
+	Custom  string   `json:"custom,omitempty"` // the name you gave it
+	Wake    bool     `json:"wake,omitempty"`
+	Router  bool     `json:"router,omitempty"`
+	Self    bool     `json:"self,omitempty"`
+	Policy  string   `json:"policy,omitempty"` // its category's rule, in words
 }
 
 type mapEdge struct {
@@ -93,9 +121,9 @@ type mapEdge struct {
 }
 
 func (s *Server) mapPage(w http.ResponseWriter, r *http.Request, u *user) {
-	md, vis := s.buildMap(r)
+	md, _ := s.buildMap(r)
 	s.render(w, r, u, http.StatusOK, "netmap.html", map[string]any{
-		"Map": md, "Vis": vis, "AllDevices": vis.Devices, "VLANs": md.VLANs, "Gateway": md.Gateway, "Colors": store.ZoneColors,
+		"Map": md, "VLANs": md.VLANs, "Gateway": md.Gateway, "Colors": store.ZoneColors,
 	})
 }
 
@@ -129,6 +157,7 @@ func (s *Server) buildMap(r *http.Request) (mapData, firewall.Visibility) {
 		main.Subnet = s.LAN.String()
 	}
 	md.Zones = append(md.Zones, main)
+	md.People, md.Categories = []mapOpt{}, []mapOpt{}
 	if vlans {
 		for _, z := range st.Zones {
 			md.Zones = append(md.Zones, mapZone{ID: z.ID, Name: z.Name, Color: z.Color, VLAN: z.VLAN, Subnet: z.Subnet, Isolated: z.Isolated})
@@ -138,15 +167,41 @@ func (s *Server) buildMap(r *http.Request) (mapData, firewall.Visibility) {
 		}
 	}
 	now := time.Now()
+	router := s.routerAddr().String()
 	for _, d := range vis.Devices {
-		x := mapDev{MAC: d.Device.MAC, Name: d.Device.Label(), IP: d.Device.IP, Zone: d.Zone, OnNetwork: d.OnNetwork,
-			Online: now.Sub(d.Device.LastSeen) < 11*time.Minute, Paused: d.Device.PausedUntil.After(now),
-			Owner: orID(people[d.Device.Owner], d.Device.Owner), Only: d.Device.OnlySee}
-		if c := st.Category(d.Device.Category); c != nil {
+		dv := d.Device
+		x := mapDev{MAC: dv.MAC, Name: dv.Label(), IP: dv.IP, Zone: d.Zone, OnNetwork: d.OnNetwork,
+			Online: now.Sub(dv.LastSeen) < 11*time.Minute, Paused: dv.PausedUntil.After(now),
+			Owner: orID(people[dv.Owner], dv.Owner), Only: dv.OnlySee,
+			Vendor: dv.Vendor, Model: dv.Model, AKA: dv.AlsoKnownAs(), Seen: ago(dv.LastSeen), First: dv.FirstSeen.Local().Format("Jan 2, 2006"),
+			OwnerID: dv.Owner, CatID: dv.Category, Custom: dv.Name, Wake: dv.Wake,
+			Router: dv.IP == router, Self: s.Self.IsValid() && dv.IP == s.Self.String(), Policy: st.PolicyFor(dv).Label()}
+		x.Kind = deviceKind(dv, x.Router, x.Self)
+		if x.Router && dv.Name == "" {
+			x.Name = "Router"
+			if dv.Vendor != "" {
+				x.Name = dv.Vendor + " router"
+			}
+		}
+		if x.Self && dv.Name == "" {
+			x.Name = "Postern (this machine)"
+		}
+		if c := st.Category(dv.Category); c != nil {
 			x.Category = c.Name
 		}
 		md.Devices = append(md.Devices, x)
 	}
+	for id, n := range people {
+		md.People = append(md.People, mapOpt{ID: id, Label: n})
+	}
+	slices.SortFunc(md.People, func(a, b mapOpt) int { return strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)) })
+	for _, c := range st.Categories {
+		md.Categories = append(md.Categories, mapOpt{ID: c.ID, Label: c.Name + " (" + c.Policy.Label() + ")"})
+	}
+	for _, g := range kindGroups {
+		md.Groups = append(md.Groups, mapOpt{ID: g.ID, Label: g.Label, Icon: g.Icon})
+	}
+	md.DNS = s.cfg.DNS.On()
 	md.Reach = make([][]mapEdge, len(vis.Reach))
 	for i, row := range vis.Reach {
 		md.Reach[i] = make([]mapEdge, len(row))
@@ -429,4 +484,111 @@ func (s *Server) deviceOnlySee(w http.ResponseWriter, r *http.Request, u *user) 
 		return
 	}
 	done(w, r, back, fmt.Sprintf("%s can only see the %d device(s) you chose.", label, len(only)))
+}
+
+// mapDeviceAction is every change made from a device's popup on the map.
+// It answers with JSON so the map can redraw without leaving the page.
+func (s *Server) mapDeviceAction(w http.ResponseWriter, r *http.Request, u *user) {
+	mac := strings.ToLower(r.FormValue("mac"))
+	action := r.FormValue("action")
+	reply := func(ok bool, msg string) {
+		w.Header().Set("Content-Type", "application/json")
+		if !ok {
+			w.WriteHeader(http.StatusBadRequest)
+		}
+		json.NewEncoder(w).Encode(map[string]any{"ok": ok, "msg": msg})
+		s.audit.add(auditEntry{User: u.ID, IP: clientIP(r), Area: "network", Action: "Changed a device on the map", Target: mac, Detail: msg, OK: ok})
+	}
+	st := s.Store.View()
+	d := st.Device(mac)
+	if d == nil {
+		reply(false, "That device is gone.")
+		return
+	}
+	label := d.Label()
+	var msg string
+	var err error
+	switch action {
+	case "save":
+		name := strings.Join(strings.Fields(r.FormValue("name")), " ")
+		owner, cat := r.FormValue("owner"), r.FormValue("category")
+		if utf8.RuneCountInString(name) > 40 {
+			reply(false, "Names can be at most 40 characters.")
+			return
+		}
+		if owner != "" && (!validUID(owner) || isService(owner)) {
+			reply(false, "Pick a person as the owner.")
+			return
+		}
+		err = s.Store.Update(func(st *store.State) error {
+			p := st.Device(mac)
+			if cat != "" && st.Category(cat) == nil {
+				cat = ""
+			}
+			p.Name, p.Owner, p.Category, p.Allowed = name, owner, cat, true
+			label = p.Label()
+			return nil
+		})
+		msg = "Saved " + label + "."
+		s.applyDNS()
+	case "pause", "resume":
+		until := time.Time{}
+		if action == "pause" {
+			until, _ = pauseUntil(r.FormValue("for"), time.Now())
+			if until.IsZero() {
+				until = time.Now().Add(time.Hour)
+			}
+		}
+		err = s.Store.Update(func(st *store.State) error { st.Device(mac).PausedUntil = until; return nil })
+		s.applyDNS()
+		msg = label + "'s internet is back on."
+		if action == "pause" {
+			msg = label + "'s internet is paused"
+			if !until.Equal(store.Forever) {
+				msg += " until " + until.Local().Format("15:04")
+			}
+			msg += "."
+		}
+	case "wake":
+		if err = s.wake(mac); err == nil {
+			msg = "Sent a wake-up to " + label + ". It usually takes 10–60 seconds."
+		}
+	case "wakebutton":
+		on := r.FormValue("on") == "1"
+		err = s.Store.Update(func(st *store.State) error { st.Device(mac).Wake = on; return nil })
+		msg = map[bool]string{true: label + " has a Wake button on your home page now.", false: "Removed the Wake button from your home page."}[on]
+	case "forget":
+		err = s.Store.Update(func(st *store.State) error {
+			st.Devices = slices.DeleteFunc(st.Devices, func(x store.Device) bool { return x.MAC == mac })
+			return nil
+		})
+		msg = "Forgot " + label + ". If it's still on the network, it comes back on the next scan."
+	case "onlysee":
+		r.ParseForm()
+		var only []string
+		if r.FormValue("mode") == "some" {
+			for _, m := range r.Form["see"] {
+				if m = strings.ToLower(m); m != mac && st.Device(m) != nil && !slices.Contains(only, m) {
+					only = append(only, m)
+				}
+			}
+			if len(only) == 0 {
+				reply(false, "Tick at least one device, or choose \"Whatever its network allows\".")
+				return
+			}
+		}
+		err = s.Store.Update(func(st *store.State) error { st.Device(mac).OnlySee = only; return nil })
+		msg = label + " can see whatever its network allows."
+		if len(only) > 0 {
+			msg = fmt.Sprintf("%s can only see the %d device(s) you chose.", label, len(only))
+		}
+	default:
+		reply(false, "Unknown change.")
+		return
+	}
+	if err != nil {
+		reply(false, "That didn't work: "+err.Error())
+		return
+	}
+	reply(true, msg)
 }

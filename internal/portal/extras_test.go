@@ -17,6 +17,7 @@ import (
 
 	"postern/internal/agent"
 	"postern/internal/games"
+	"postern/internal/health"
 	"postern/internal/history"
 	"postern/internal/ldapproxy"
 	"postern/internal/notify"
@@ -425,4 +426,47 @@ func TestSmallHelpers(t *testing.T) {
 	}
 	_ = binary.BigEndian
 	_ = notify.Action{}
+}
+
+func TestAppDownAlerts(t *testing.T) {
+	e := extrasEnv(t)
+	start := time.Now()
+	check := func(after time.Duration, st health.State) {
+		e.s.AppChecked("aa11", health.Status{State: st, Checked: start.Add(after), Detail: "No answer (timed out)"})
+	}
+	alerted := func() bool {
+		e.s.appAlerts.mu.Lock()
+		defer e.s.appAlerts.mu.Unlock()
+		a := e.s.appAlerts.by["aa11"]
+		return a != nil && a.alerted
+	}
+	check(0, health.Down)
+	check(time.Minute, health.Down)
+	if alerted() {
+		t.Fatal("alerted before 2 minutes")
+	}
+	check(2*time.Minute, health.Down)
+	if !alerted() {
+		t.Fatal("no alert after 2 minutes")
+	}
+	check(3*time.Minute, health.Up)
+	if l := e.s.audit.list("postern", "apps", ""); len(l) != 2 || l[0].Action != "App is back" || l[1].Action != "App went down" {
+		t.Fatalf("audit: %+v", l)
+	}
+	// A blip doesn't alert.
+	check(10*time.Minute, health.Down)
+	check(11*time.Minute, health.Up)
+	if l := e.s.audit.list("postern", "apps", ""); len(l) != 2 {
+		t.Fatalf("blip alerted: %+v", l)
+	}
+	// Planned maintenance stays quiet.
+	e.s.Store.Update(func(st *store.State) error {
+		st.Maintenance = append(st.Maintenance, store.Maintenance{ID: "m1", From: start.Add(19 * time.Minute), To: start.Add(time.Hour)})
+		return nil
+	})
+	check(20*time.Minute, health.Down)
+	check(25*time.Minute, health.Down)
+	if alerted() {
+		t.Fatal("alerted during maintenance")
+	}
 }

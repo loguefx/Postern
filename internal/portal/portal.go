@@ -84,14 +84,15 @@ type Server struct {
 	backupMu   sync.Mutex
 	net        netState
 
-	launches *launchLog
-	locks    *lockouts
-	vendors  vendors
-	games    gameState
-	widgets  widgetCache
-	isp      *ispLog
-	agents   agentState
-	watch    watchState
+	launches  *launchLog
+	locks     *lockouts
+	vendors   vendors
+	games     gameState
+	widgets   widgetCache
+	isp       *ispLog
+	agents    agentState
+	watch     watchState
+	appAlerts appAlerts
 }
 
 type applyResult struct {

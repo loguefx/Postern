@@ -630,3 +630,57 @@ tr.risk-medium td:first-child { box-shadow: inset 3px 0 0 var(--st-warning); }
 .minibars span { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; width: 22px; }
 .minibars i { display: block; width: 14px; min-height: 2px; background: var(--series-1); border-radius: 3px 3px 0 0; }
 .minibars small { font-size: .65rem; color: var(--muted); }
+
+/* ---- network map: map only, details in a popup ---- */
+.nm-canvas { overflow: visible; }
+.nm-tools { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.nm-search { flex: 1 1 240px; margin: 0; }
+.nm-search input { width: 100%; margin: 0; }
+.nm-filter { display: flex; gap: 4px; flex-wrap: wrap; }
+.nm-filter .seg span { color: var(--muted); font-weight: 500; margin-left: 2px; }
+.nm-filter .seg[aria-pressed="true"] { background: var(--teal-soft); border-color: var(--teal); color: var(--text); }
+.nm-zoom { display: flex; gap: 2px; margin-left: auto; }
+.nm-wrap { overflow: auto; max-height: calc(100vh - 230px); min-height: 420px; padding: 6px 0 0; }
+#nm-svg .nm-icon { font-size: 20px; }
+#nm-svg .nm-group { font-size: 11px; font-weight: 650; fill: var(--muted); letter-spacing: .02em; }
+.nm-card.off .cbox { fill: var(--raised); stroke-dasharray: 4 3; }
+.nm-card.off .nm-name { opacity: .75; }
+.nm-card.hidden-f { opacity: .12; }
+.nm-card.hit .cbox { stroke: var(--teal); stroke-width: 2.5; }
+.nm-card .badge.new circle { fill: var(--series-1); }
+.nm-card .badge.limited circle { fill: var(--st-maint); }
+.nm-card.faded { opacity: .22; }
+.nm-hub { cursor: pointer; outline: none; }
+.nm-hub:hover rect, .nm-hub:focus-visible rect { stroke-width: 2.5; }
+.nm-hub.sel rect { stroke-width: 3; }
+.zhead { cursor: pointer; outline: none; }
+.zhead:hover .nm-title, .zhead:focus-visible .nm-title { text-decoration: underline; }
+.lg.offline { width: 9px; height: 9px; border: 1.5px dashed var(--line-strong); border-radius: 50%; }
+.lgnew { color: var(--series-1); font-size: 1.3em; line-height: 0; }
+.nm-legend { border-top: 1px solid var(--line); }
+
+.nm-detail { position: absolute; z-index: 12; width: 360px; max-width: calc(100% - 16px); max-height: min(78vh, 640px); overflow: auto;
+  padding: 14px 16px; box-shadow: var(--shadow-pop); }
+.nm-detail[hidden] { display: none; }
+.nm-detail.sheet { position: fixed; left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; max-width: none; max-height: 75vh;
+  border-radius: var(--r-lg) var(--r-lg) 0 0; }
+.nm-detail h2 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.dhead { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 8px; }
+.dhead p { margin: 2px 0 0; }
+.dicon { font-size: 1.8rem; line-height: 1; }
+.dtabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: 6px 0 10px; }
+.dtabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 10px; color: var(--muted); font-weight: 600; cursor: pointer; }
+.dtabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--teal); }
+.dfacts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 10px; font-size: .88rem; }
+.dfacts dt { color: var(--muted); } .dfacts dd { margin: 0; overflow-wrap: anywhere; }
+.dacts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+.pausepick { display: inline-flex; gap: 4px; }
+.pausepick select { margin: 0; padding-top: 4px; padding-bottom: 4px; }
+.dform label { margin-bottom: 8px; }
+.dform.inline { display: flex; gap: 8px; align-items: end; margin-top: 10px; }
+.dform.inline label { flex: 1; margin: 0; }
+.dblocked { list-style: none; padding: 0; margin: 0 0 10px; font-size: .88rem; }
+.dblocked li { padding: 2px 0; } .dblocked .mk { color: var(--st-critical); }
+.nm-detail .seelist { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 8px; margin: 6px 0 8px; }
+.nm-detail .seelist .check[hidden] { display: none; }
+.nm-detail .seefind { width: 100%; margin: 4px 0 0; }

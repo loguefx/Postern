@@ -92,7 +92,11 @@ func main() {
 	}()
 
 	checker := health.New()
+	var appChecked func(string, health.Status) // set once the portal exists
 	checker.OnResult = func(id string, s health.Status) {
+		if appChecked != nil {
+			appChecked(id, s)
+		}
 		smp := history.Sample{T: s.Checked.Unix(), S: string(s.State), Ms: s.Latency.Milliseconds(), Code: s.Code}
 		if s.State == health.Down || s.State == health.Degraded {
 			smp.Note = s.Detail
@@ -193,6 +197,7 @@ func main() {
 		log.Fatalf("portal: %v", err)
 	}
 	onQuery = srv.DNSQuery
+	appChecked = srv.AppChecked
 	firewall.OnNewDevice = srv.NewDevice
 	go srv.RunDNSRules(ctx)
 	go srv.RunEnforcer(ctx)

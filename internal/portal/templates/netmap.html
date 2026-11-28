@@ -3,10 +3,9 @@
 <div class="pagehead2 maphead">
   <div class="grow">
     <h1>Network map</h1>
-    <p class="muted">{{if .VLANs}}Every network and which ones can reach each other. {{else}}Every device on your network. {{end}}Click anything to change it.</p>
+    <p class="muted">Every device on your network{{if .VLANs}}, on the network it belongs to{{end}}. Click a device to see and change it.</p>
   </div>
   <div class="headactions">
-    <button type="button" class="small" id="nm-viewbtn" aria-pressed="false">List view</button>
     {{if .VLANs}}
     <details class="labelpick newnet">
       <summary class="button primary small">+ New network</summary>
@@ -28,37 +27,29 @@
 <p class="flash preview"><b>Planning mode.</b> Postern isn't your network's gateway, so this map shows what <i>should</i> happen, but nothing is blocked yet. In gateway mode, Postern enforces it between separate networks (VLANs).</p>
 {{end}}
 
-<div id="nm-diagram">
-  <div class="nm-layout">
-    <div class="nm-canvas card flush">
-      <div class="nm-pop card" id="nm-pop" role="dialog" aria-label="Which networks can reach which" hidden></div>
-      <div class="nm-toast" id="nm-toast" role="status" aria-live="polite"></div>
-      <div class="nm-wrap" id="nm-wrap"><svg id="nm-svg" role="img" aria-label="Network diagram: the internet, the Postern gateway, and your networks with their devices"></svg></div>
-      <div class="nm-legend muted small" aria-hidden="true">
-        {{if .VLANs}}<span><i class="lg conn"></i> networks that can reach each other (arrow = direction)</span><span><i class="lg apart"></i> kept apart</span>{{end}}
-        <span><i class="lg reach"></i> the selected device can reach it</span><span><i class="lg seen"></i> only it can reach the selected device</span>
-        <span><i class="lg online"></i> online</span><span><b class="lgwarn">!</b> not on its network yet</span>
-      </div>
+<div class="nm-canvas card flush" id="nm-canvas">
+  <div class="nm-tools">
+    <label class="nm-search"><span class="sr">Find a device</span><input type="search" id="nm-find" placeholder="Find a device: name, IP, maker…" autocomplete="off"></label>
+    <div class="nm-filter" role="group" aria-label="Show">
+      <button type="button" class="seg" data-filter="all" aria-pressed="true">All <span id="nm-count-all"></span></button>
+      <button type="button" class="seg" data-filter="online" aria-pressed="false">Online <span id="nm-count-on"></span></button>
+      <button type="button" class="seg" data-filter="new" aria-pressed="false">Not set up <span id="nm-count-new"></span></button>
     </div>
-    <aside class="nm-panel card" id="nm-panel" aria-live="polite"></aside>
+    <div class="nm-zoom" role="group" aria-label="Zoom">
+      <button type="button" class="small ghost" data-zoom="-1" aria-label="Zoom out">−</button>
+      <button type="button" class="small ghost" data-zoom="0" aria-label="Fit to width">Fit</button>
+      <button type="button" class="small ghost" data-zoom="1" aria-label="Zoom in">+</button>
+    </div>
   </div>
-</div>
-
-<div id="nm-list" hidden>
-  <div class="card">
-    <h2>Every device, side by side</h2>
-    <p class="muted small">Row = the device trying to connect, column = the device it's reaching. Faded ✕ = planned but not enforced (same network segment, or planning mode).</p>
-    <div class="scroll"><table class="dgrid">
-      <thead><tr><th></th>{{range .AllDevices}}<th class="rot"><span>{{.Device.Label}}</span></th>{{end}}</tr></thead>
-      <tbody>
-      {{range $i, $a := .AllDevices}}
-        <tr><th>{{$a.Device.Label}} <span class="muted small">{{$a.ZoneName}}</span></th>
-          {{range $j, $b := $.AllDevices}}{{$r := index (index $.Vis.Reach $i) $j}}
-            <td>{{if eq $i $j}}<span class="dself">·</span>{{else if $r.Can}}<span class="dyes" title="{{$r.Why}}">✓</span>{{else}}<span class="dno{{if not $r.Enforced}} soft{{end}}" title="{{$r.Why}}">✕</span>{{end}}</td>
-          {{end}}</tr>
-      {{end}}
-      </tbody>
-    </table></div>
+  <div class="nm-pop card" id="nm-pop" role="dialog" aria-label="Which networks can reach which" hidden></div>
+  <div class="nm-detail card" id="nm-detail" role="dialog" aria-modal="false" hidden></div>
+  <div class="nm-toast" id="nm-toast" role="status" aria-live="polite"></div>
+  <div class="nm-wrap" id="nm-wrap"><svg id="nm-svg" role="img" aria-label="Network map: the internet, your router and every device on your network"></svg></div>
+  <div class="nm-legend muted small" aria-hidden="true">
+    <span><i class="lg online"></i> online</span><span><i class="lg offline"></i> not seen lately</span>
+    <span><b class="lgnew">•</b> not set up yet (no owner or category)</span>
+    {{if .VLANs}}<span><i class="lg conn"></i> networks that can reach each other</span><span><i class="lg apart"></i> kept apart</span>{{end}}
+    <span><i class="lg faded"></i> can't be reached by the device you picked</span>
   </div>
 </div>
 

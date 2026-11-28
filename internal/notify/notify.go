@@ -34,6 +34,7 @@ type Settings struct {
 
 // Kinds of events, with the words shown in Settings.
 var Kinds = []struct{ ID, Label string }{
+	{"app_down", "An app goes down for 2 minutes, and when it's back"},
 	{"pr_opened", "A pull request is opened"},
 	{"pr_merged", "A pull request is merged"},
 	{"review", "Someone reviews a pull request"},

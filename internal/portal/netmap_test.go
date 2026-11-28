@@ -41,9 +41,12 @@ func TestNetworkMap(t *testing.T) {
 	tv, laptop, thermo := "aa:bb:cc:00:00:01", "aa:bb:cc:00:00:02", "aa:bb:cc:00:00:03"
 	page := func() string { _, b := e.req("alice", "GET", "/admin/network/map", nil); return b }
 
-	// Without VLANs: one network with every device, the diagram and a list view.
+	// Without VLANs: one network with every device, map only (no side panel or list).
 	st, body := e.req("alice", "GET", "/admin/network/map", nil)
-	must(t, st, body, 200, `id="nm-svg"`, "/static/netmap.js", "Set up VLANs", "List view", "Every device, side by side")
+	must(t, st, body, 200, `id="nm-svg"`, "/static/netmap.js", "Set up VLANs", "Find a device", `id="nm-detail"`)
+	if strings.Contains(body, "List view") || strings.Contains(body, "nm-panel") {
+		t.Fatal("the map still has a list view or side panel")
+	}
 	if strings.Contains(body, "New network") || strings.Contains(body, `class="lg conn"`) {
 		t.Fatal("VLAN controls shown while VLANs are off")
 	}
@@ -196,4 +199,73 @@ func TestNetworkPairs(t *testing.T) {
 	}
 	st, js := e.req("alice", "GET", "/static/netmap.js", nil)
 	must(t, st, js, 200, "Keep apart", "both ways", "can only answer", "/admin/network/map.json")
+}
+
+func TestMapDevicePopupActions(t *testing.T) {
+	e := newCodeEnv(t)
+	dev := func(mac string) *store.Device { st := e.s.Store.View(); return st.Device(mac) }
+	seedTraffic(e.s)
+	tv := "aa:bb:cc:00:00:01"
+	act := func(v url.Values) (int, string) {
+		v.Set("mac", tv)
+		return e.req("alice", "POST", "/admin/network/device", v)
+	}
+	if st, body := act(url.Values{"action": {"save"}, "name": {"Living room TV"}, "owner": {"bob"}}); st != 200 || !strings.Contains(body, `"ok":true`) {
+		t.Fatalf("save: %d %s", st, body)
+	}
+	d := dev(tv)
+	if d.Name != "Living room TV" || d.Owner != "bob" || !d.Allowed {
+		t.Fatalf("after save: %+v", d)
+	}
+	act(url.Values{"action": {"pause"}, "for": {"60"}})
+	if !dev(tv).PausedUntil.After(time.Now()) {
+		t.Fatal("not paused")
+	}
+	act(url.Values{"action": {"resume"}})
+	if dev(tv).PausedUntil.After(time.Now()) {
+		t.Fatal("still paused")
+	}
+	act(url.Values{"action": {"onlysee"}, "mode": {"some"}, "see": {"aa:bb:cc:00:00:02"}})
+	if got := dev(tv).OnlySee; len(got) != 1 {
+		t.Fatalf("only see: %v", got)
+	}
+	if st, _ := act(url.Values{"action": {"save"}, "owner": {"not a person!"}}); st != 400 {
+		t.Fatalf("bad owner accepted: %d", st)
+	}
+	if st, _ := e.req("bob", "POST", "/admin/network/device", url.Values{"mac": {tv}, "action": {"forget"}}); st != 403 {
+		t.Fatalf("bob changed a device: %d", st)
+	}
+	_, body := e.req("alice", "GET", "/admin/network/map", nil)
+	m := mapJSON(t, body)
+	i := m.index(tv)
+	if m.Devices[i].Name != "Living room TV" || m.Devices[i].Kind != "tv" || m.Devices[i].OwnerID != "bob" || len(m.People) == 0 || len(m.Groups) == 0 {
+		t.Fatalf("map device: %+v", m.Devices[i])
+	}
+	act(url.Values{"action": {"forget"}})
+	if dev(tv) != nil {
+		t.Fatal("not forgotten")
+	}
+}
+
+func TestDeviceKinds(t *testing.T) {
+	for _, c := range []struct {
+		d    store.Device
+		want string
+	}{
+		{store.Device{Announced: "steve's 9th Fire TV", Vendor: "Amazon", Model: "Fire TV"}, "tv"},
+		{store.Device{Hostname: "Android.local", Vendor: "Amazon"}, "tv"},
+		{store.Device{Announced: "DESKTOP-NGKI3A5", Vendor: "Proxmox Server Solutions"}, "computer"},
+		{store.Device{Hostname: "HomeLabNas.local", Vendor: "GIGA-BYTE"}, "server"},
+		{store.Device{Vendor: "Ring"}, "camera"},
+		{store.Device{Hostname: "PS5-AB5110.local", Vendor: "Sony Interactive Entertainment"}, "console"},
+		{store.Device{Vendor: "Espressif"}, "smart"},
+		{store.Device{Announced: "Hue Bridge - 65C4A6", Vendor: "Signify"}, "smart"},
+		{store.Device{Hostname: "iPad.local", Vendor: "Apple"}, "phone"},
+		{store.Device{Vendor: "Private address"}, "phone"},
+		{store.Device{NetBIOS: "ENLIGHTEN", Vendor: "Intel Corporate"}, "computer"},
+	} {
+		if got := deviceKind(c.d, false, false); got != c.want {
+			t.Errorf("%+v: %s, want %s", c.d, got, c.want)
+		}
+	}
 }
