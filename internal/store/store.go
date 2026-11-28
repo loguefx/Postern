@@ -81,6 +81,10 @@ type Device struct {
 	LastSeen  time.Time `json:"last_seen"`
 	// PausedUntil turns the device's internet off until then (Forever = until turned back on).
 	PausedUntil time.Time `json:"paused_until,omitempty"`
+	// Zone is the network (VLAN) the device belongs on; "" = the main network.
+	Zone string `json:"zone,omitempty"`
+	// OnlySee, if set, limits which devices (by MAC) this one may reach at home.
+	OnlySee []string `json:"only_see,omitempty"`
 }
 
 func (d Device) Label() string {
@@ -104,6 +108,16 @@ type State struct {
 	Notify        notify.Settings `json:"notify"`
 	// PausedPeople have no internet on any of their devices until the time given.
 	PausedPeople map[string]time.Time `json:"paused_people,omitempty"`
+	// Zones are your networks (VLANs); ZoneLinks say which may reach which.
+	Zones     []Zone     `json:"zones,omitempty"`
+	ZoneLinks []ZoneLink `json:"zone_links,omitempty"`
+
+	Features Features `json:"features"`
+}
+
+// Features are optional parts of Postern, switched on in Settings.
+type Features struct {
+	VLANs bool `json:"vlans,omitempty"` // separate networks (VLANs) on the network map
 }
 
 // CodeSettings are choices for the Code section.

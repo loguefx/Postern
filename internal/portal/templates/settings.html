@@ -1,6 +1,18 @@
 {{define "title"}}Settings · Postern{{end}}
 {{define "content"}}
-<h1>Notifications</h1>
+<h1>Settings</h1>
+<section class="card" id="features">
+  <h2>Features</h2>
+  <p class="muted small">Turn on the parts of Postern you want. Anything off stays out of the menus and doesn't change your network.</p>
+  <form method="post" action="/admin/settings/features" class="featurerow">
+    <input type="hidden" name="vlans" value="{{if .Features.VLANs}}0{{else}}1{{end}}">
+    <button class="switch{{if .Features.VLANs}} on{{end}}" role="switch" aria-checked="{{if .Features.VLANs}}true{{else}}false{{end}}" aria-label="VLANs"><i></i></button>
+    <div><b>VLANs (separate networks)</b>
+      <div class="muted small">Split your network into separate networks like IoT and Guests on the Network map: drag devices between them and choose which networks can reach which. Leave it off if you have one network; the map still shows all your devices.</div></div>
+  </form>
+</section>
+
+<h2 class="gap">Notifications</h2>
 <p class="muted">Get a push on your phone (with <a href="https://ntfy.sh" rel="noopener">ntfy</a>) and emails when things happen. People get emails about their own issues, pull requests and workflows, and can turn them off on their Account page.</p>
 <form method="post" action="/admin/settings/notifications">
 <div class="cols">

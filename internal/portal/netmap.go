@@ -1,0 +1,393 @@
+package portal
+
+import (
+	"fmt"
+	"net/http"
+	"net/netip"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"postern/internal/firewall"
+	"postern/internal/store"
+)
+
+func (s *Server) mapRoutes(mux *http.ServeMux) {
+	m := func(h userHandler) http.HandlerFunc { return s.admin(s.mapOn(h)) }
+	mux.HandleFunc("GET /admin/network/map", s.admin(s.mapPage))
+	mux.HandleFunc("POST /admin/network/zones", m(s.zoneCreate))
+	mux.HandleFunc("POST /admin/network/zones/{id}", m(s.zoneUpdate))
+	mux.HandleFunc("POST /admin/network/zones/{id}/delete", m(s.zoneDelete))
+	mux.HandleFunc("POST /admin/network/links", m(s.zoneLink))
+	mux.HandleFunc("POST /admin/network/move", m(s.deviceMove))
+	mux.HandleFunc("POST /admin/devices/{mac}/onlysee", s.admin(s.deviceOnlySee))
+	mux.HandleFunc("POST /admin/settings/features", s.admin(s.featuresSave))
+}
+
+// mapOn keeps VLAN controls out of the way until they're switched on in Settings.
+func (s *Server) mapOn(h userHandler) userHandler {
+	return func(w http.ResponseWriter, r *http.Request, u *user) {
+		if !s.Store.View().Features.VLANs {
+			s.message(w, r, u, http.StatusNotFound, "VLANs are off",
+				"Turn on VLANs in Settings → Features to split your network into separate networks on the map.")
+			return
+		}
+		h(w, r, u)
+	}
+}
+
+func (s *Server) featuresSave(w http.ResponseWriter, r *http.Request, u *user) {
+	on := r.FormValue("vlans") == "1"
+	s.Store.Update(func(st *store.State) error { st.Features.VLANs = on; return nil })
+	s.applyDNS()
+	if on {
+		done(w, r, "/admin/settings#features", "VLANs are on. Create networks and drag devices onto them under Network → Map.")
+		return
+	}
+	done(w, r, "/admin/settings#features", "VLANs are off. Your networks are kept, but don't apply, until you turn them back on.")
+}
+
+// mapData is what the map page draws. It's sent to the page as JSON and
+// laid out in the browser, so the diagram fits however many networks there are.
+type mapData struct {
+	Zones   []mapZone   `json:"zones"`
+	Devices []mapDev    `json:"devices"`
+	Reach   [][]mapEdge `json:"reach"` // [from][to], same order as Devices
+	Links   [][2]string `json:"links"` // network pairs that may reach each other
+	VLANs   bool        `json:"vlans"`
+	Gateway bool        `json:"gateway"`
+	Colors  []string    `json:"colors"`
+}
+
+type mapZone struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Color    string `json:"color"`
+	VLAN     int    `json:"vlan,omitempty"`
+	Subnet   string `json:"subnet,omitempty"`
+	Isolated bool   `json:"isolated,omitempty"`
+	Main     bool   `json:"main,omitempty"`
+}
+
+type mapDev struct {
+	MAC       string   `json:"mac"`
+	Name      string   `json:"name"`
+	IP        string   `json:"ip"`
+	Zone      string   `json:"zone"`
+	Online    bool     `json:"online"`
+	Paused    bool     `json:"paused,omitempty"`
+	Category  string   `json:"category,omitempty"`
+	Owner     string   `json:"owner,omitempty"`
+	OnNetwork bool     `json:"onNetwork"`
+	Only      []string `json:"only,omitempty"`
+}
+
+type mapEdge struct {
+	Can      bool   `json:"c"`
+	Why      string `json:"w,omitempty"`
+	Enforced bool   `json:"e,omitempty"`
+}
+
+func (s *Server) mapPage(w http.ResponseWriter, r *http.Request, u *user) {
+	st := s.Store.View()
+	gateway := s.cfg.Firewall.Enforce
+	vlans := st.Features.VLANs
+	vis := firewall.See(st, gateway, s.Self)
+	people := map[string]string{}
+	if v, err := s.loadDir(r.Context()); err == nil {
+		for _, p := range v.people() {
+			people[p.ID] = displayName(p)
+		}
+	}
+
+	md := mapData{VLANs: vlans, Gateway: gateway, Colors: store.ZoneColors, Links: [][2]string{}}
+	mainName := "Your network"
+	if vlans {
+		mainName = "Main network"
+	}
+	main := mapZone{ID: store.MainZone, Name: mainName, Color: "slate", Main: true}
+	if s.LAN.IsValid() {
+		main.Subnet = s.LAN.String()
+	}
+	md.Zones = append(md.Zones, main)
+	if vlans {
+		for _, z := range st.Zones {
+			md.Zones = append(md.Zones, mapZone{ID: z.ID, Name: z.Name, Color: z.Color, VLAN: z.VLAN, Subnet: z.Subnet, Isolated: z.Isolated})
+		}
+		for _, l := range st.ZoneLinks {
+			md.Links = append(md.Links, [2]string{l.From, l.To})
+		}
+	}
+	now := time.Now()
+	for _, d := range vis.Devices {
+		x := mapDev{MAC: d.Device.MAC, Name: d.Device.Label(), IP: d.Device.IP, Zone: d.Zone, OnNetwork: d.OnNetwork,
+			Online: now.Sub(d.Device.LastSeen) < 11*time.Minute, Paused: d.Device.PausedUntil.After(now),
+			Owner: orID(people[d.Device.Owner], d.Device.Owner), Only: d.Device.OnlySee}
+		if c := st.Category(d.Device.Category); c != nil {
+			x.Category = c.Name
+		}
+		md.Devices = append(md.Devices, x)
+	}
+	md.Reach = make([][]mapEdge, len(vis.Reach))
+	for i, row := range vis.Reach {
+		md.Reach[i] = make([]mapEdge, len(row))
+		for j, e := range row {
+			md.Reach[i][j] = mapEdge{Can: e.Can, Why: e.Why, Enforced: e.Enforced}
+		}
+	}
+	s.render(w, r, u, http.StatusOK, "netmap.html", map[string]any{
+		"Map": md, "Vis": vis, "AllDevices": vis.Devices, "VLANs": vlans, "Gateway": gateway, "Colors": store.ZoneColors,
+	})
+}
+
+// ---- networks ----
+
+func cleanZone(r *http.Request) (store.Zone, string) {
+	z := store.Zone{
+		Name:     strings.Join(strings.Fields(r.FormValue("name")), " "),
+		Color:    r.FormValue("color"),
+		Subnet:   strings.TrimSpace(r.FormValue("subnet")),
+		Isolated: r.FormValue("isolated") == "1",
+	}
+	if z.Name == "" || utf8.RuneCountInString(z.Name) > 30 {
+		return z, "Give the network a name (up to 30 characters), like IoT or Guests."
+	}
+	if strings.EqualFold(z.Name, "Main network") {
+		return z, "That name is taken by the main network."
+	}
+	if v := strings.TrimSpace(r.FormValue("vlan")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 4094 {
+			return z, "VLAN numbers go from 1 to 4094."
+		}
+		z.VLAN = n
+	}
+	if z.Subnet != "" {
+		p, err := netip.ParsePrefix(z.Subnet)
+		if err != nil || !p.Addr().Is4() || p.Bits() < 8 {
+			return z, "Write the address range like 192.168.20.0/24."
+		}
+		z.Subnet = p.Masked().String()
+	}
+	if !slices.Contains(store.ZoneColors, z.Color) {
+		z.Color = ""
+	}
+	return z, ""
+}
+
+func (s *Server) zoneCreate(w http.ResponseWriter, r *http.Request, u *user) {
+	back := "/admin/network/map"
+	z, msg := cleanZone(r)
+	if msg != "" {
+		fail(w, r, back, msg)
+		return
+	}
+	err := s.Store.Update(func(st *store.State) error {
+		for _, o := range st.Zones {
+			if strings.EqualFold(o.Name, z.Name) {
+				return fmt.Errorf("there's already a network called %s", o.Name)
+			}
+			if z.VLAN > 0 && o.VLAN == z.VLAN {
+				return fmt.Errorf("%s already uses VLAN %d", o.Name, z.VLAN)
+			}
+		}
+		z.ID = store.NewID()
+		if z.Color == "" {
+			z.Color = store.ZoneColors[len(st.Zones)%len(store.ZoneColors)]
+		}
+		st.Zones = append(st.Zones, z)
+		// Sensible start: the main network can reach the new one, not the other way round.
+		st.SetZoneLink(store.MainZone, z.ID, true)
+		return nil
+	})
+	if err != nil {
+		fail(w, r, back, strings.ToUpper(err.Error()[:1])+err.Error()[1:]+".")
+		return
+	}
+	s.applyDNS()
+	done(w, r, back, "Created "+z.Name+". The main network can reach it; it can't reach the main network. Drag devices onto it.")
+}
+
+func (s *Server) zoneUpdate(w http.ResponseWriter, r *http.Request, u *user) {
+	back := "/admin/network/map"
+	z, msg := cleanZone(r)
+	if msg != "" {
+		fail(w, r, back, msg)
+		return
+	}
+	id := r.PathValue("id")
+	err := s.Store.Update(func(st *store.State) error {
+		cur := st.Zone(id)
+		if cur == nil {
+			return fmt.Errorf("that network doesn't exist")
+		}
+		for _, o := range st.Zones {
+			if o.ID != id && z.VLAN > 0 && o.VLAN == z.VLAN {
+				return fmt.Errorf("%s already uses VLAN %d", o.Name, z.VLAN)
+			}
+		}
+		if z.Color == "" {
+			z.Color = cur.Color
+		}
+		z.ID = id
+		*cur = z
+		return nil
+	})
+	if err != nil {
+		fail(w, r, back, strings.ToUpper(err.Error()[:1])+err.Error()[1:]+".")
+		return
+	}
+	done(w, r, back, "Saved "+z.Name+".")
+}
+
+func (s *Server) zoneDelete(w http.ResponseWriter, r *http.Request, u *user) {
+	id := r.PathValue("id")
+	var name string
+	s.Store.Update(func(st *store.State) error {
+		if z := st.Zone(id); z != nil {
+			name = z.Name
+		}
+		st.Zones = slices.DeleteFunc(st.Zones, func(z store.Zone) bool { return z.ID == id })
+		st.ZoneLinks = slices.DeleteFunc(st.ZoneLinks, func(l store.ZoneLink) bool { return l.From == id || l.To == id })
+		for i := range st.Devices {
+			if st.Devices[i].Zone == id {
+				st.Devices[i].Zone = store.MainZone
+			}
+		}
+		return nil
+	})
+	done(w, r, "/admin/network/map", "Deleted "+name+". Its devices are back on the main network.")
+}
+
+// zoneLink allows or stops one network reaching another (or, on the
+// diagonal, devices inside a network seeing each other).
+func (s *Server) zoneLink(w http.ResponseWriter, r *http.Request, u *user) {
+	from, to, allow := r.FormValue("from"), r.FormValue("to"), r.FormValue("allow") == "1"
+	err := s.Store.Update(func(st *store.State) error {
+		for _, id := range []string{from, to} {
+			if id != store.MainZone && st.Zone(id) == nil {
+				return fmt.Errorf("unknown network")
+			}
+		}
+		if from == to {
+			if z := st.Zone(from); z != nil {
+				z.Isolated = !allow
+				return nil
+			}
+			return fmt.Errorf("the main network's devices always see each other")
+		}
+		st.SetZoneLink(from, to, allow)
+		return nil
+	})
+	if err != nil {
+		mapReply(w, r, false, err.Error())
+		return
+	}
+	st := s.Store.View()
+	msg := st.ZoneName(from) + " can't reach " + st.ZoneName(to) + " now."
+	if from == to {
+		msg = map[bool]string{true: "Devices on " + st.ZoneName(from) + " can see each other.", false: st.ZoneName(from) + " keeps its devices apart now."}[allow]
+	} else if allow {
+		msg = st.ZoneName(from) + " can reach " + st.ZoneName(to) + " now."
+	}
+	mapReply(w, r, true, msg)
+}
+
+// mapReply answers drag-and-drop requests with JSON, and forms with a redirect.
+func mapReply(w http.ResponseWriter, r *http.Request, ok bool, msg string) {
+	if r.Header.Get("Accept") == "application/json" {
+		w.Header().Set("Content-Type", "application/json")
+		if ok {
+			setFlash(w, "ok", msg)
+			fmt.Fprintf(w, `{"ok":true}`)
+		} else {
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprintf(w, `{"ok":false}`)
+		}
+		return
+	}
+	back := r.FormValue("back")
+	if !strings.HasPrefix(back, "/admin/network/map") {
+		back = "/admin/network/map"
+	}
+	if ok {
+		done(w, r, back, msg)
+	} else {
+		fail(w, r, back, msg)
+	}
+}
+
+func (s *Server) deviceMove(w http.ResponseWriter, r *http.Request, u *user) {
+	mac, zone := strings.ToLower(r.FormValue("mac")), r.FormValue("zone")
+	var label, zname string
+	err := s.Store.Update(func(st *store.State) error {
+		d := st.Device(mac)
+		if d == nil {
+			return fmt.Errorf("that device is gone")
+		}
+		if zone != store.MainZone && st.Zone(zone) == nil {
+			return fmt.Errorf("that network doesn't exist")
+		}
+		d.Zone, label, zname = zone, d.Label(), st.ZoneName(zone)
+		return nil
+	})
+	if err != nil {
+		mapReply(w, r, false, err.Error())
+		return
+	}
+	s.applyDNS()
+	msg := "Moved " + label + " to " + zname + "."
+	v := s.Store.View()
+	if d := v.Device(mac); d != nil && !v.OnItsNetwork(*d) {
+		z := v.Zone(zone)
+		msg += fmt.Sprintf(" It's still at %s, outside %s: connect it to that network's Wi-Fi or switch port", d.IP, z.Subnet)
+		if z.VLAN > 0 {
+			msg += fmt.Sprintf(" (VLAN %d)", z.VLAN)
+		}
+		msg += "."
+	}
+	mapReply(w, r, true, msg)
+}
+
+func (s *Server) deviceOnlySee(w http.ResponseWriter, r *http.Request, u *user) {
+	mac := strings.ToLower(r.PathValue("mac"))
+	back := "/admin/network/map?device=" + mac
+	r.ParseForm()
+	var only []string
+	if r.FormValue("mode") == "some" {
+		for _, m := range r.Form["see"] {
+			if m = strings.ToLower(m); m != mac && !slices.Contains(only, m) {
+				only = append(only, m)
+			}
+		}
+		if len(only) == 0 {
+			fail(w, r, back, "Tick at least one device, or choose \"Whatever its network allows\".")
+			return
+		}
+	}
+	var label string
+	err := s.Store.Update(func(st *store.State) error {
+		d := st.Device(mac)
+		if d == nil {
+			return fmt.Errorf("gone")
+		}
+		for _, m := range only {
+			if st.Device(m) == nil {
+				return fmt.Errorf("unknown device")
+			}
+		}
+		d.OnlySee, label = only, d.Label()
+		return nil
+	})
+	if err != nil {
+		fail(w, r, back, "That device is gone.")
+		return
+	}
+	if len(only) == 0 {
+		done(w, r, back, label+" can see whatever its network allows.")
+		return
+	}
+	done(w, r, back, fmt.Sprintf("%s can only see the %d device(s) you chose.", label, len(only)))
+}

@@ -416,6 +416,7 @@ func TestCodeDemo(t *testing.T) {
 	e.req("alice", "POST", "/code/homelab/pulls", url.Values{"base": {"main"}, "head": {"feature/grafana"}, "title": {"Add Grafana"},
 		"labels": {"monitoring"}, "body": {"Adds Grafana next to Pi-hole.\n\nCloses #2"}})
 	seedTraffic(e.s)
+	seedNetworkMap(e.s)
 	e.s.DNS.Listen = "127.0.0.1:5399"
 	go e.s.DNS.ListenAndServe(context.Background())
 	t.Logf("demo on http://%s  (cookie postern_session=%s for alice)", addr, e.cookies["alice"].Value)

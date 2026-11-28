@@ -41,6 +41,7 @@
   {{else if eq .Section "network"}}
   <nav class="sub wrap" aria-label="Network">
     <a href="/admin/network"{{if eq .Path "/admin/network"}} aria-current="page"{{end}}>Devices</a>
+    <a href="/admin/network/map"{{if hasPrefix .Path "/admin/network/map"}} aria-current="page"{{end}}>Map</a>
     <a href="/admin/traffic"{{if hasPrefix .Path "/admin/traffic"}} aria-current="page"{{end}}>Traffic</a>
     <a href="/admin/firewall"{{if eq .Path "/admin/firewall"}} aria-current="page"{{end}}>Firewall</a>
     <span class="hint">What's on your network, and what it may reach</span>

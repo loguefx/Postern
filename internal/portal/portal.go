@@ -208,6 +208,7 @@ func (s *Server) Handler() http.Handler {
 	s.releaseRoutes(mux)
 	s.mirrorRoutes(mux)
 	s.dnsRoutes(mux)
+	s.mapRoutes(mux)
 	s.trafficRoutes(mux)
 	mux.HandleFunc("/git/", s.gitHTTP)
 
@@ -438,6 +439,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, u *user, status 
 	}
 	data["Me"] = u
 	data["Path"] = r.URL.Path
+	if u != nil {
+		data["Features"] = s.Store.View().Features
+	}
 	data["Section"] = section(r.URL.Path)
 	if kind, msg, ok := takeFlash(w, r); ok {
 		if kind == "err" {

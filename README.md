@@ -30,6 +30,7 @@ portal, and the keyhole is identity.
 | **Apps** | The apps you already host: status every 30 s with 90 days of history (calendar, timeline, response-time graph, outage list), and guided "sign in with Postern" setup |
 | **Network** | Devices found on your LAN, your own categories (internet only, blocked, ...), owners |
 | **Traffic** | Postern can be your network's DNS server: see which sites each device looks up (live, by hour, by device), subscribe to ad/tracker/malware block lists, allow exceptions, give your apps and devices names (`jellyfin.home`), send lookups out encrypted (DNS over HTTPS/TLS), and remember answers for speed |
+| **Network map** | Every device on your network and exactly which devices can reach each other (and why). Limit a device to chosen devices. Turn on **VLANs** in Settings to split the network into separate networks (IoT, Guests…), drag devices between them and choose which networks may reach which; Postern enforces it in gateway mode |
 | **Family controls** | Pause the internet for a device or a person with one click, block site groups (social media, video, games…) per device category, and set bedtimes |
 | **Settings** | Notifications to your phone (ntfy) and by email |
 | **Firewall** | Who can reach what (with reasons), the rules in plain English, the generated nftables |
