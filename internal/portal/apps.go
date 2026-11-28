@@ -223,6 +223,8 @@ func (s *Server) appPage(w http.ResponseWriter, r *http.Request, u *user) {
 	}
 	data["Use"] = s.appUseFor(r.Context(), a.ID)
 	data["WidgetKinds"] = widgetKinds
+	data["HTTPS"] = s.Store.View().HTTPS
+	data["HTTPSPort"] = portSuffix(s.Store.View().HTTPS)
 	s.render(w, r, u, http.StatusOK, "app.html", data)
 }
 

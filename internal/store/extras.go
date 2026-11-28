@@ -185,3 +185,35 @@ func (w Watch) SpeedEvery() time.Duration {
 	}
 	return time.Duration(w.SpeedHours) * time.Hour
 }
+
+// HTTPS is Postern's own certificate (Let's Encrypt, checked through your
+// DNS provider) and the names it answers on.
+type HTTPS struct {
+	On       bool              `json:"on,omitempty"`
+	Domain   string            `json:"domain,omitempty"`   // example.com: Postern gets *.example.com
+	Name     string            `json:"name,omitempty"`     // Postern's own name under it; "" = "postern"
+	Provider string            `json:"provider,omitempty"` // dnsprov id
+	Creds    map[string]string `json:"creds,omitempty"`
+	Email    string            `json:"email,omitempty"`
+	Port     int               `json:"port,omitempty"` // 0 = 443
+	Staging  bool              `json:"staging,omitempty"`
+	Redirect bool              `json:"redirect,omitempty"` // answer on port 80 and send people to HTTPS
+	SetDNS   bool              `json:"set_dns,omitempty"`  // point the names at Postern at the DNS provider
+	LastTry  time.Time         `json:"last_try,omitempty"`
+	LastErr  string            `json:"last_err,omitempty"`
+}
+
+func (h HTTPS) Host() string {
+	n := h.Name
+	if n == "" {
+		n = "postern"
+	}
+	return n + "." + h.Domain
+}
+
+func (h HTTPS) ListenPort() int {
+	if h.Port <= 0 {
+		return 443
+	}
+	return h.Port
+}

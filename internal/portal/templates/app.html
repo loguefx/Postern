@@ -104,6 +104,14 @@
   {{range .Top}}<div class="wrow small"><span class="grow">{{.Name}}</span><span class="num">{{.Opens}}×</span></div>{{end}}
   {{else}}<p class="muted">Nobody has opened it from the Postern home page in the last 30 days.</p>{{end}}
   <p class="muted small">Counts clicks on its tile, not visits by bookmark.</p>
+  <h2 class="gap">HTTPS name</h2>
+  {{if .HTTPS.Domain}}
+  <form method="post" action="/admin/apps/{{.App.ID}}/https" class="inline-fields">
+    <label>Name<div class="inputjoin"><input name="subdomain" value="{{.App.Subdomain}}" placeholder="{{lower .App.Name}}" spellcheck="false"><span class="muted">.{{.HTTPS.Domain}}</span></div></label>
+    <button class="small">Save</button>
+  </form>
+  {{with .App.Subdomain}}<p class="small"><a href="https://{{.}}.{{$.HTTPS.Domain}}{{$.HTTPSPort}}" rel="noopener">https://{{.}}.{{$.HTTPS.Domain}}{{$.HTTPSPort}}</a> → {{$.App.URL}}</p>{{end}}
+  {{else}}<p class="muted small">Set up <a href="/admin/settings/https">HTTPS</a> to give {{.App.Name}} an address like https://{{lower .App.Name}}.example.com.</p>{{end}}
   <h2 class="gap">Public status page</h2>
   <form method="post" action="/admin/apps/{{.App.ID}}/public">
     <input type="hidden" name="public" value="{{if .App.Public}}0{{else}}1{{end}}">

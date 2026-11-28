@@ -703,3 +703,6 @@ tr.risk-medium td:first-child { box-shadow: inset 3px 0 0 var(--st-warning); }
 .cdialog { width: min(900px, calc(100vw - 32px)); max-height: calc(100vh - 64px); padding: 16px; border: 1px solid var(--line); color: var(--text); }
 .cdialog::backdrop { background: rgb(0 0 0 / .45); }
 .clog { background: #0d1117; color: #d6e2ea; font: .78rem/1.45 var(--mono); padding: 12px; border-radius: var(--r-sm); max-height: 60vh; overflow: auto; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.inputjoin { display: flex; align-items: center; gap: 4px; } .inputjoin input { flex: 1; min-width: 0; margin: 0; }
+.okbox { border-left: 4px solid var(--st-good); }
+#httpslog { max-height: 260px; color: #d6e2ea; }

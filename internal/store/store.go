@@ -34,6 +34,8 @@ type App struct {
 	WidgetKind string `json:"widget_kind,omitempty"` // jellyfin, qbittorrent, sabnzbd
 	APIKey     string `json:"api_key,omitempty"`
 	APIUser    string `json:"api_user,omitempty"`
+	// Subdomain: Postern answers https://<subdomain>.<your domain> and passes it to the app.
+	Subdomain string `json:"subdomain,omitempty"`
 }
 
 // Policy is what a device category may do on the network.
@@ -198,6 +200,7 @@ type State struct {
 	Report        WeeklyReport        `json:"report"`
 	Widgets       Widgets             `json:"widgets"`
 	Watch         Watch               `json:"watch"`
+	HTTPS         HTTPS               `json:"https"`
 
 	Features Features `json:"features"`
 	Backup   Backup   `json:"backup"`

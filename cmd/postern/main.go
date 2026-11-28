@@ -211,6 +211,7 @@ func main() {
 	go srv.RunSpeedTests(ctx)
 	go srv.RunAgentWatch(ctx)
 	go srv.RunWeeklyReport(ctx)
+	go srv.RunHTTPS(ctx)
 	go srv.RunLaunchSaver(ctx.Done())
 	if sshSrv != nil {
 		sshSrv.Authorize, sshSrv.AfterPush = srv.SSHAuthorize, srv.SSHAfterPush

@@ -539,3 +539,59 @@ func TestContainerControlsAndHistory(t *testing.T) {
 	_, body = e.req("alice", "GET", "/admin/servers/"+id+"?range=7d", nil)
 	must(t, 200, body, 200, "History", "CPU busy", "now 12%", `class="srvsvg"`, "reinstall the agent")
 }
+
+func TestHTTPSRouting(t *testing.T) {
+	e := extrasEnv(t)
+	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "jellyfin here, host=%s path=%s xff=%v", r.Host, r.URL.Path, r.Header.Get("X-Forwarded-Proto") != "")
+	}))
+	defer app.Close()
+	e.s.Store.Update(func(st *store.State) error {
+		st.Apps[0].URL = app.URL
+		return nil
+	})
+	// Settings: bad domain refused, good one saved.
+	e.req("alice", "POST", "/admin/settings/https", url.Values{"domain": {"not a domain"}, "provider": {"cloudflare"}})
+	if e.s.Store.View().HTTPS.Domain != "" {
+		t.Fatal("saved a bad domain")
+	}
+	e.req("alice", "POST", "/admin/settings/https", url.Values{"domain": {"Example.com"}, "provider": {"cloudflare"}, "cred_token": {"tok"}, "port": {"8443"}})
+	h := e.s.Store.View().HTTPS
+	if h.Domain != "example.com" || h.Creds["token"] != "tok" || h.Host() != "postern.example.com" || h.ListenPort() != 8443 {
+		t.Fatalf("https settings: %+v", h)
+	}
+	st, body := e.req("alice", "GET", "/admin/settings/https", nil)
+	must(t, st, body, 200, "Your domain", "saved, leave empty to keep", "Test the connection")
+	if strings.Contains(body, "tok\"") {
+		t.Fatal("token shown on the page")
+	}
+	// An app gets a name; names can't clash.
+	e.req("alice", "POST", "/admin/apps/aa11/https", url.Values{"subdomain": {"jellyfin"}})
+	e.req("alice", "POST", "/admin/apps/bb22/https", url.Values{"subdomain": {"jellyfin"}})
+	if v := e.s.Store.View(); v.Apps[0].Subdomain != "jellyfin" || v.Apps[1].Subdomain != "" {
+		t.Fatalf("subdomains: %q %q", v.Apps[0].Subdomain, v.Apps[1].Subdomain)
+	}
+	router := httptest.NewServer(e.s.hostRouter(e.s.Handler()))
+	defer router.Close()
+	get := func(host string) (int, string) {
+		req, _ := http.NewRequest("GET", router.URL+"/web/index.html", nil)
+		req.Host = host
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var b bytes.Buffer
+		b.ReadFrom(resp.Body)
+		return resp.StatusCode, b.String()
+	}
+	if code, body := get("jellyfin.example.com"); code != 200 || !strings.Contains(body, "host=jellyfin.example.com path=/web/index.html xff=true") {
+		t.Fatalf("proxy: %d %s", code, body)
+	}
+	if code, _ := get("nothing.example.com"); code != 404 {
+		t.Fatalf("unknown name: %d", code)
+	}
+	if code, _ := get("postern.example.com"); code != 404 && code != 303 { // the portal (no such page / sign in)
+		t.Fatalf("postern name went elsewhere: %d", code)
+	}
+}

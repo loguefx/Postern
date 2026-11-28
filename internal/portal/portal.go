@@ -94,6 +94,7 @@ type Server struct {
 	watch     watchState
 	appAlerts appAlerts
 	cmds      cmdQueue
+	https     httpsState
 }
 
 type applyResult struct {
@@ -231,6 +232,7 @@ func (s *Server) Handler() http.Handler {
 	s.gameRoutes(mux)
 	s.homeRoutes(mux)
 	s.extrasRoutes(mux)
+	s.httpsRoutes(mux)
 	mux.HandleFunc("POST /admin/settings/unlock", s.admin(s.unlockSubmit))
 	mux.HandleFunc("/git/", s.gitHTTP)
 

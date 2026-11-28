@@ -57,6 +57,7 @@
     <a href="/admin/settings"{{if eq .Path "/admin/settings"}} aria-current="page"{{end}}>General</a>
     <a href="/admin/settings/home"{{if or (eq .Path "/admin/settings/home") (eq .Path "/admin/settings/report")}} aria-current="page"{{end}}>Home page &amp; reports</a>
     <a href="/admin/settings/announcements"{{if eq .Path "/admin/settings/announcements"}} aria-current="page"{{end}}>Announcements</a>
+    <a href="/admin/settings/https"{{if eq .Path "/admin/settings/https"}} aria-current="page"{{end}}>HTTPS</a>
     <a href="/admin/settings/backup"{{if eq .Path "/admin/settings/backup"}} aria-current="page"{{end}}>Backups</a>
     <a href="/admin/settings/activity"{{if eq .Path "/admin/settings/activity"}} aria-current="page"{{end}}>Activity log</a>
     <a href="/admin/welcome"{{if eq .Path "/admin/welcome"}} aria-current="page"{{end}}>Setup guide</a>

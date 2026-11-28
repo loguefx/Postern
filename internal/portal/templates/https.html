@@ -1,0 +1,86 @@
+{{define "title"}}HTTPS · Postern{{end}}
+{{define "content"}}
+<h1>HTTPS</h1>
+<p class="muted">A real certificate from Let's Encrypt, so browsers show the padlock for Postern and your apps. Your Postern doesn't need to be reachable from the internet: Postern proves you own the domain by adding a TXT record through your DNS provider. It renews by itself.</p>
+
+{{with .Cert}}
+<section class="card {{if and .Covers (gt .Days 20)}}okbox{{else}}warnbox{{end}}">
+  <h2>{{if .Covers}}✓ Certificate for {{.Names}}{{else}}Certificate for {{.Names}} (not for your current domain){{end}}</h2>
+  <p class="small">From {{.Issuer}} · valid until {{when .Until}} ({{.Days}} days){{if .Staging}} · <b>a test certificate: browsers won't trust it. Untick "test first" and get a real one.</b>{{end}}</p>
+  {{if $.Serving}}<p>Postern is at <a href="https://{{$.H.Host}}{{$.PortSuffix}}" rel="noopener"><b>https://{{$.H.Host}}{{$.PortSuffix}}</b></a></p>{{end}}
+</section>
+{{end}}
+
+{{with .Manual}}
+<section class="card highlight gap">
+  <h2>Add this DNS record</h2>
+  <p>At your DNS provider, add a <b>TXT</b> record:</p>
+  <div class="copyrow"><code id="txtname">{{.Name}}</code><button type="button" data-copy="txtname">Copy</button></div>
+  <div class="copyrow"><code id="txtval">{{.Value}}</code><button type="button" data-copy="txtval">Copy</button></div>
+  <form method="post" action="/admin/settings/https/manual" class="gap"><button class="primary">Done, I added it</button></form>
+</section>
+{{end}}
+
+<div class="cols gap">
+<section class="card">
+  <h2>Your domain</h2>
+  <form method="post" action="/admin/settings/https" id="httpsform">
+    <label>Domain<input name="domain" value="{{.H.Domain}}" placeholder="example.com" required spellcheck="false">
+      <small class="muted">Postern gets a certificate for every name under it (*.example.com).</small></label>
+    <label>Postern's name<div class="inputjoin"><input name="name" value="{{if .H.Name}}{{.H.Name}}{{else}}postern{{end}}" spellcheck="false"><span class="muted">.{{if .H.Domain}}{{.H.Domain}}{{else}}example.com{{end}}</span></div></label>
+    <label>DNS provider<select name="provider" id="provider">
+      {{range .Providers}}<option value="{{.ID}}"{{if eq $.H.Provider .ID}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    {{range .Providers}}{{$p := .}}
+    <div class="provfields" data-prov="{{.ID}}"{{if ne $.H.Provider .ID}}{{if or $.H.Provider (ne .ID "cloudflare")}} hidden{{end}}{{end}}>
+      <p class="muted small">{{.Help}}</p>
+      {{range .Fields}}<label>{{.Label}}<input name="cred_{{.Key}}" {{if .Secret}}type="password" autocomplete="new-password"{{end}} spellcheck="false"
+        placeholder="{{if and (eq $.H.Provider $p.ID) (index $.Saved .Key)}}saved, leave empty to keep{{end}}"></label>{{end}}
+    </div>
+    {{end}}
+    <label>Email <span class="muted">(optional: Let's Encrypt writes if something's wrong)</span><input name="email" type="email" value="{{.H.Email}}"></label>
+    <details{{if or .H.Port .H.Staging .H.Redirect}} open{{end}}><summary>More choices</summary>
+      <label>HTTPS port<input name="port" inputmode="numeric" value="{{if .H.Port}}{{.H.Port}}{{end}}" placeholder="443"></label>
+      <label class="check"><input type="checkbox" name="redirect" value="1"{{if .H.Redirect}} checked{{end}}> Also answer on port 80 and send people to HTTPS</label>
+      <label class="check"><input type="checkbox" name="staging" value="1"{{if .H.Staging}} checked{{end}}> Test first with Let's Encrypt's test service (the certificate isn't trusted by browsers)</label>
+    </details>
+    <label class="check"><input type="checkbox" name="set_dns" value="1"{{if or .H.SetDNS (not .H.Domain)}} checked{{end}}> Point the names at Postern ({{.Self}}) at my DNS provider</label>
+    <small class="muted">Sets an A record for Postern's name and each app's name to Postern's home address, so they work on your network. Some routers block public names that point at home addresses ("DNS rebinding protection"); allow your domain there if names don't load.</small>
+    <div class="actions left gap"><button class="primary">Save</button></div>
+  </form>
+  {{if .H.Domain}}
+  <div class="actions left gap">
+    <form method="post" action="/admin/settings/https/test"><button>Test the connection</button></form>
+    <form method="post" action="/admin/settings/https/obtain"><button class="primary"{{if .Running}} disabled{{end}}>{{if .Running}}Getting it…{{else if .Cert}}Renew now{{else}}Get the certificate{{end}}</button></form>
+  </div>
+  {{end}}
+</section>
+
+<section class="card">
+  <h2>What's happening</h2>
+  {{with .H.LastErr}}<p class="flash err small">Last try: {{.}}</p>{{end}}
+  <pre class="clog small" id="httpslog">{{range .Log}}{{.}}
+{{else}}Nothing yet.{{end}}</pre>
+  <h2 class="gap">Your apps over HTTPS</h2>
+  {{range .Named}}<div class="wrow"><span class="grow"><b>{{.Name}}</b></span><a href="{{.URL}}" rel="noopener">{{.URL}}</a></div>
+  {{else}}<p class="muted small">Give an app a name on its page (Apps → the app → HTTPS name), like <code>jellyfin</code>, and Postern answers <code>https://jellyfin.{{if .H.Domain}}{{.H.Domain}}{{else}}example.com{{end}}</code> and passes it on to the app.</p>{{end}}
+  {{range $n, $e := .DNSErr}}<p class="flash err small">Couldn't point {{$n}} at Postern: {{$e}}</p>{{end}}
+</section>
+</div>
+
+<script>
+(function () {
+  var sel = document.getElementById('provider');
+  function show() { document.querySelectorAll('.provfields').forEach(function (d) { d.hidden = d.dataset.prov !== sel.value; }); }
+  sel.addEventListener('change', show); show();
+  {{if .Running}}
+  var box = document.getElementById('httpslog');
+  (function poll() {
+    fetch('/admin/settings/https/log', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+      box.textContent = (j.log || []).join('\n');
+      if (j.running && !j.manual) setTimeout(poll, 2000); else location.reload();
+    }).catch(function () { setTimeout(poll, 4000); });
+  })();
+  {{end}}
+})();
+</script>
+{{end}}
