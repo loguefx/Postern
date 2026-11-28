@@ -12,7 +12,8 @@
   </form>
   <form method="post" action="/admin/devices/{{.Device.MAC}}/wake"><button class="small" title="Send a Wake-on-LAN packet">⏻ Wake</button></form>
 </div>
-<p class="muted">{{.Device.IP}} · {{.Device.MAC}}{{with .Device.Vendor}} · made by {{.}}{{end}}{{with .Device.Hostname}} · {{.}}{{end}} · first seen {{when .Device.FirstSeen}}, last seen {{ago .Device.LastSeen}}</p>
+<p class="muted">{{.Device.IP}} · {{.Device.MAC}}{{with .Device.Model}} · {{.}}{{end}}{{with .Device.Vendor}} · made by {{.}}{{end}} · first seen {{when .Device.FirstSeen}}, last seen {{ago .Device.LastSeen}}</p>
+{{with .Device.AlsoKnownAs}}<p class="muted small">Also calls itself: {{join . ", "}}</p>{{end}}
 <div class="cols">
   <section class="card">
     <h2>What it can reach</h2>

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -92,6 +93,12 @@ type Device struct {
 	Zone string `json:"zone,omitempty"`
 	// OnlySee, if set, limits which devices (by MAC) this one may reach at home.
 	OnlySee []string `json:"only_see,omitempty"`
+	// Names the device gives itself: in its DHCP request (what your router
+	// shows), in mDNS announcements, and as a Windows computer name.
+	DHCPName  string `json:"dhcp_name,omitempty"`
+	Announced string `json:"announced,omitempty"`
+	NetBIOS   string `json:"netbios,omitempty"`
+	Model     string `json:"model,omitempty"` // e.g. "Google TV Streamer"
 	// Vendor is the maker, from the first half of the MAC address.
 	Vendor string `json:"vendor,omitempty"`
 	// Wake shows a Wake-on-LAN button on the home page (for admins).
@@ -101,16 +108,70 @@ type Device struct {
 }
 
 func (d Device) Label() string {
-	switch {
-	case d.Name != "":
+	if d.Name != "" {
 		return d.Name
-	case d.Hostname != "":
-		return d.Hostname
-	case d.Vendor != "":
+	}
+	host := cleanHost(d.Hostname)
+	// Real names first, in the order your router would pick them…
+	for _, n := range []string{d.DHCPName, d.Announced, d.NetBIOS, host} {
+		if n != "" && !GenericName(n) {
+			return n
+		}
+	}
+	// …then what kind of device it is…
+	switch {
+	case d.Model != "" && d.Vendor != "" && !strings.Contains(strings.ToLower(d.Model), strings.ToLower(firstWord(d.Vendor))):
+		return d.Vendor + " " + d.Model
+	case d.Model != "":
+		return d.Model
+	}
+	// …then generic names, the maker, or the address.
+	for _, n := range []string{d.DHCPName, d.Announced, host} {
+		if n != "" {
+			return n
+		}
+	}
+	if d.Vendor != "" && d.Vendor != "Private address" {
 		return d.Vendor + " device"
+	}
+	if d.Vendor == "Private address" {
+		return "Phone or laptop (" + d.IP + ")"
 	}
 	return d.IP
 }
+
+// AlsoKnownAs lists the other names the device goes by, for its page.
+func (d Device) AlsoKnownAs() []string {
+	label := d.Label()
+	seen := map[string]bool{strings.ToLower(label): true}
+	var out []string
+	for _, n := range []string{d.DHCPName, d.Announced, d.NetBIOS, cleanHost(d.Hostname)} {
+		if n != "" && !seen[strings.ToLower(n)] {
+			seen[strings.ToLower(n)] = true
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func cleanHost(h string) string {
+	h = strings.TrimSuffix(h, ".")
+	for _, suf := range []string{".local", ".lan", ".home", ".localdomain"} {
+		h = strings.TrimSuffix(h, suf)
+	}
+	return h
+}
+
+func firstWord(s string) string {
+	w, _, _ := strings.Cut(s, " ")
+	return w
+}
+
+// GenericNameFunc decides whether a name says nothing ("Android-5"); set by
+// the firewall package, which knows the patterns.
+var GenericNameFunc func(string) bool
+
+func GenericName(n string) bool { return GenericNameFunc != nil && GenericNameFunc(n) }
 
 type State struct {
 	Apps       []App      `json:"apps"`

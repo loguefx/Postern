@@ -118,12 +118,15 @@ func reverseName(ctx context.Context, ip string) string {
 
 // Discover keeps the device list current: sweep, read ARP, record what's there.
 func Discover(ctx context.Context, st *store.Store, lan netip.Prefix, interval time.Duration) {
+	names := NewNameFinder()
+	names.Run(ctx)
 	for {
 		Sweep(ctx, lan)
 		if n, err := ReadARP(); err != nil {
 			log.Printf("discovery: %v", err)
 		} else {
-			record(ctx, st, lan, n)
+			names.Scan(ctx, n)
+			record(ctx, st, lan, n, names)
 		}
 		select {
 		case <-ctx.Done():
@@ -133,7 +136,7 @@ func Discover(ctx context.Context, st *store.Store, lan netip.Prefix, interval t
 	}
 }
 
-func record(ctx context.Context, st *store.Store, lan netip.Prefix, seen []Neighbor) {
+func record(ctx context.Context, st *store.Store, lan netip.Prefix, seen []Neighbor, nf *NameFinder) {
 	names := map[string]string{}
 	view := st.View()
 	for _, n := range seen {
@@ -158,6 +161,21 @@ func record(ctx context.Context, st *store.Store, lan netip.Prefix, seen []Neigh
 			d.IP, d.LastSeen = n.IP, now
 			if d.Hostname == "" {
 				d.Hostname = names[n.MAC]
+			}
+			if nf != nil {
+				dh, md, nb := nf.For(n.MAC, n.IP)
+				if dh.Name != "" {
+					d.DHCPName = dh.Name
+				}
+				if md.Name != "" {
+					d.Announced = md.Name
+				}
+				if m := firstNonEmpty(md.Model, dh.Model); m != "" {
+					d.Model = m
+				}
+				if nb != "" {
+					d.NetBIOS = nb
+				}
 			}
 		}
 		return nil
