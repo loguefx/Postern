@@ -265,11 +265,25 @@ func (s *Server) zoneDelete(w http.ResponseWriter, r *http.Request, u *user) {
 // diagonal, devices inside a network seeing each other).
 func (s *Server) zoneLink(w http.ResponseWriter, r *http.Request, u *user) {
 	from, to, allow := r.FormValue("from"), r.FormValue("to"), r.FormValue("allow") == "1"
+	mode := r.FormValue("mode") // between two networks: "apart", "out" (from -> to), "in" (to -> from), "both"
 	err := s.Store.Update(func(st *store.State) error {
 		for _, id := range []string{from, to} {
 			if id != store.MainZone && st.Zone(id) == nil {
 				return fmt.Errorf("unknown network")
 			}
+		}
+		if mode != "" {
+			if from == to {
+				return fmt.Errorf("pick two different networks")
+			}
+			switch mode {
+			case "apart", "out", "in", "both":
+			default:
+				return fmt.Errorf("unknown choice")
+			}
+			st.SetZoneLink(from, to, mode == "out" || mode == "both")
+			st.SetZoneLink(to, from, mode == "in" || mode == "both")
+			return nil
 		}
 		if from == to {
 			if z := st.Zone(from); z != nil {
@@ -286,6 +300,16 @@ func (s *Server) zoneLink(w http.ResponseWriter, r *http.Request, u *user) {
 		return
 	}
 	st := s.Store.View()
+	a, b := st.ZoneName(from), st.ZoneName(to)
+	if mode != "" {
+		mapReply(w, r, true, map[string]string{
+			"apart": a + " and " + b + " are kept apart now.",
+			"out":   a + " devices can reach " + b + " devices now, not the other way round.",
+			"in":    b + " devices can reach " + a + " devices now, not the other way round.",
+			"both":  a + " and " + b + " devices can reach each other now.",
+		}[mode])
+		return
+	}
 	msg := st.ZoneName(from) + " can't reach " + st.ZoneName(to) + " now."
 	if from == to {
 		msg = map[bool]string{true: "Devices on " + st.ZoneName(from) + " can see each other.", false: st.ZoneName(from) + " keeps its devices apart now."}[allow]

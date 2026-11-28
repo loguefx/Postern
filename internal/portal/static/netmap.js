@@ -291,14 +291,14 @@
     var html = '<div class="ph"><span class="zsw zc-' + esc(z.color || 'slate') + '"></span><div><h2>' + esc(z.name) + '</h2>' +
       '<p class="muted small">' + (z.vlan ? 'VLAN ' + z.vlan + ' · ' : '') + esc(z.subnet || 'no address range') + ' · ' + count + (count === 1 ? ' device' : ' devices') + '</p></div>' +
       '<button type="button" class="ghost small nm-close" aria-label="Close">✕</button></div>';
-    if (M.vlans) {
-      html += '<h3>Can reach</h3><div class="pchips">' + M.zones.filter(function (o) { return o.id !== z.id; }).map(function (o) { return ruleChip(z, o); }).join('') + '</div>';
-      html += '<h3>Reached by</h3><div class="pchips">' + M.zones.filter(function (o) { return o.id !== z.id; }).map(function (o) { return ruleChip(o, z); }).join('') + '</div>';
+    if (M.vlans && M.zones.length > 1) {
+      html += '<h3>How it connects to other networks</h3><div class="pairs">' +
+        M.zones.filter(function (o) { return o.id !== z.id; }).map(function (o) { return pairRow(z, o); }).join('') + '</div>';
     }
     if (z.main) {
       html += '<p class="muted small">' + (M.vlans ? 'Devices that aren’t on any other network live here. They always see each other.' : 'All your devices are on one network, so they can all see each other. Turn on VLANs in Settings to split it into separate networks.') + '</p>';
     } else {
-      html += isoChip(z) +
+      html += insideSwitch(z) +
         '<form method="post" action="/admin/network/zones/' + esc(z.id) + '" class="netform gap">' +
         '<label>Name<input name="name" value="' + esc(z.name) + '" required maxlength="30"></label>' +
         '<div class="timerow"><label>VLAN<input name="vlan" value="' + (z.vlan || '') + '" inputmode="numeric"></label>' +
@@ -319,26 +319,60 @@
     panel.innerHTML = '<h2>' + M.devices.length + ' devices</h2><p class="muted small">' + online + ' online now' +
       (M.vlans ? ' · ' + M.zones.length + (M.zones.length === 1 ? ' network' : ' networks') : '') + '</p>' +
       '<p class="small">Click a device to see what it can reach, with a line to each one.' + (M.vlans ? ' Drag it onto another network to move it.' : '') + '</p>' +
-      '<p class="small">Click a network’s name to change it' + (M.vlans ? ' or choose what it can reach.' : '.') + '</p>';
+      '<p class="small">Click a network’s name to change it' + (M.vlans ? ' or choose how it connects to the others.' : '.') + '</p>';
   }
 
-  // ---- rule chips ----
-  function ruleChip(from, to) {
-    var can = linked(from.id, to.id);
-    return '<button type="button" class="rchip ' + (can ? 'yes' : 'no') + '" data-from="' + esc(from.id) + '" data-to="' + esc(to.id) + '" data-allow="' + (can ? '0' : '1') + '"' +
-      ' title="Click to ' + (can ? 'block' : 'allow') + '"><span class="zdot zc-' + esc(from.color || 'slate') + '"></span>' + esc(from.name) +
-      ' <span class="arrow">' + (can ? '→' : '⇸') + '</span> <span class="zdot zc-' + esc(to.color || 'slate') + '"></span>' + esc(to.name) +
-      '<span class="rstate">' + (can ? 'can reach' : 'can’t reach') + '</span></button>';
+  // ---- rules between networks ----
+  // One row per pair of networks, with four plain choices. Replies always
+  // come back, so all that matters is which side may start a connection.
+  function dotName(z) {
+    return '<span class="zdot zc-' + esc(z.color || 'slate') + '"></span>' + esc(z.name);
   }
-  function isoChip(z) {
-    return '<div class="pchips"><button type="button" class="rchip ' + (z.isolated ? 'no' : 'yes') + '" data-from="' + esc(z.id) + '" data-to="' + esc(z.id) + '" data-allow="' + (z.isolated ? '1' : '0') + '">' +
-      '<span class="zdot zc-' + esc(z.color || 'slate') + '"></span>Devices on ' + esc(z.name) + '<span class="rstate">' + (z.isolated ? 'kept apart' : 'see each other') + '</span></button></div>';
+  function pairMode(a, b) {
+    var ab = linked(a.id, b.id), ba = linked(b.id, a.id);
+    return ab && ba ? 'both' : ab ? 'out' : ba ? 'in' : 'apart';
+  }
+  function pairSentence(a, b, mode) {
+    switch (mode) {
+      case 'both': return 'Devices on ' + esc(a.name) + ' and ' + esc(b.name) + ' can reach each other.';
+      case 'out': return esc(a.name) + ' devices can reach ' + esc(b.name) + ' devices. ' + esc(b.name) + ' devices can only answer, never start a connection.';
+      case 'in': return esc(b.name) + ' devices can reach ' + esc(a.name) + ' devices. ' + esc(a.name) + ' devices can only answer, never start a connection.';
+    }
+    return esc(a.name) + ' and ' + esc(b.name) + ' can’t reach each other at all.';
+  }
+  function pairRow(a, b) {
+    var mode = pairMode(a, b);
+    var opts = [
+      ['apart', 'Keep apart'],
+      ['out', esc(a.name) + ' → ' + esc(b.name) + ' only'],
+      ['in', esc(b.name) + ' → ' + esc(a.name) + ' only'],
+      ['both', 'Both ways'],
+    ];
+    return '<div class="pair">' +
+      '<div class="pairhead">' + dotName(a) + ' <span class="muted">and</span> ' + dotName(b) + '</div>' +
+      '<div class="pairopts" role="radiogroup" aria-label="' + esc(a.name) + ' and ' + esc(b.name) + '">' +
+      opts.map(function (o) {
+        var on = o[0] === mode;
+        return '<button type="button" role="radio" aria-checked="' + on + '" class="popt ' + o[0] + (on ? ' on' : '') + '"' +
+          ' data-from="' + esc(a.id) + '" data-to="' + esc(b.id) + '" data-mode="' + o[0] + '">' + o[1] + '</button>';
+      }).join('') +
+      '</div><p class="pairsays ' + mode + '">' + pairSentence(a, b, mode) + '</p></div>';
+  }
+  function insideSwitch(z) {
+    var on = !z.isolated;
+    return '<div class="inside"><button type="button" class="switch' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '"' +
+      ' data-from="' + esc(z.id) + '" data-to="' + esc(z.id) + '" data-allow="' + (on ? '0' : '1') + '" aria-label="Devices on ' + esc(z.name) + ' can reach each other"><i></i></button>' +
+      '<div><b>Devices on ' + esc(z.name) + ' can reach each other</b><div class="muted small">' +
+      (on ? 'Like a normal home network.' : 'Off: like guest Wi-Fi, each device only reaches the internet and the networks allowed above.') + '</div></div></div>';
   }
   function wireChips(root) {
-    root.querySelectorAll('.rchip').forEach(function (b) {
+    root.querySelectorAll('.popt, .inside .switch').forEach(function (b) {
       b.addEventListener('click', function () {
+        if (b.classList.contains('on') && b.classList.contains('popt')) return;
         b.disabled = true;
-        var body = new URLSearchParams({ from: b.dataset.from, to: b.dataset.to, allow: b.dataset.allow });
+        var body = b.dataset.mode
+          ? new URLSearchParams({ from: b.dataset.from, to: b.dataset.to, mode: b.dataset.mode })
+          : new URLSearchParams({ from: b.dataset.from, to: b.dataset.to, allow: b.dataset.allow });
         fetch('/admin/network/links', { method: 'POST', body: body, credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
           .then(function () { location.reload(); });
       });
@@ -347,9 +381,11 @@
   function rulesStrip() {
     var strip = document.getElementById('nm-rules');
     if (!strip || M.zones.length < 2) { if (strip) strip.hidden = true; return; }
-    var html = '<h2>Which networks can reach which</h2><p class="muted small">Click a rule to switch it. Replies always come back, so only the side that starts a connection matters.</p><div class="pchips">';
-    M.zones.forEach(function (a) { M.zones.forEach(function (b) { if (a !== b) html += ruleChip(a, b); }); });
-    M.zones.forEach(function (z) { if (!z.main) html += isoChip(z).replace('<div class="pchips">', '').replace(/<\/div>$/, ''); });
+    var html = '<h2>How your networks connect</h2><p class="muted small">For each pair of networks, choose who can start a connection. ' +
+      'The other side can always answer, so a phone on the main network can control a smart plug on IoT without the plug being able to reach the phone.</p><div class="pairs">';
+    for (var i = 0; i < M.zones.length; i++) for (var j = i + 1; j < M.zones.length; j++) html += pairRow(M.zones[i], M.zones[j]);
+    html += '</div><div class="insides">';
+    M.zones.forEach(function (z) { if (!z.main) html += insideSwitch(z); });
     strip.innerHTML = html + '</div>';
     wireChips(strip);
   }

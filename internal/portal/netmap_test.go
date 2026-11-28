@@ -170,3 +170,23 @@ func seedNetworkMap(s *Server) {
 	})
 	s.applyDNS()
 }
+
+func TestNetworkPairs(t *testing.T) {
+	e := newCodeEnv(t)
+	e.req("alice", "POST", "/admin/settings/features", url.Values{"vlans": {"1"}})
+	e.req("alice", "POST", "/admin/network/zones", url.Values{"name": {"IoT"}})
+	iot := e.s.Store.View().Zones[0].ID
+	for mode, want := range map[string][2]bool{"apart": {false, false}, "out": {true, false}, "in": {false, true}, "both": {true, true}} {
+		st, loc := e.req("alice", "POST", "/admin/network/links", url.Values{"from": {""}, "to": {iot}, "mode": {mode}})
+		must(t, st, loc, http.StatusSeeOther)
+		v := e.s.Store.View()
+		if got := [2]bool{v.ZoneLinked("", iot), v.ZoneLinked(iot, "")}; got != want {
+			t.Errorf("%s: main->iot, iot->main = %v, want %v", mode, got, want)
+		}
+	}
+	if st, _ := e.req("alice", "POST", "/admin/network/links", url.Values{"from": {iot}, "to": {iot}, "mode": {"both"}}); st != http.StatusSeeOther {
+		t.Fatal("expected a redirect")
+	}
+	st, js := e.req("alice", "GET", "/static/netmap.js", nil)
+	must(t, st, js, 200, "Keep apart", "Both ways", "can only answer, never start a connection")
+}

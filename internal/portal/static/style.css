@@ -425,3 +425,17 @@ button.rchip.no { border-color: color-mix(in srgb, var(--st-critical) 45%, var(-
 button.rchip.no .rstate { background: color-mix(in srgb, var(--st-critical) 14%, transparent); color: var(--st-critical); }
 button.rchip .arrow { color: var(--muted); }
 #nm-list[hidden], #nm-diagram[hidden] { display: none; }
+/* how networks connect: one row per pair */
+.pairs { display: grid; gap: 12px; }
+.pair { padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
+.pairhead { font-weight: 600; margin-bottom: 8px; }
+.pairopts { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: var(--r); background: var(--bg); }
+button.popt { flex: 1 1 auto; height: auto; min-height: 32px; padding: 6px 10px; border: 0; box-shadow: none; background: transparent; font-weight: 500; font-size: .84rem; color: var(--muted); white-space: normal; }
+button.popt:hover { background: var(--card); color: var(--text); }
+button.popt.on { background: var(--card); color: var(--text); font-weight: 650; box-shadow: var(--shadow), 0 0 0 1px var(--line-strong); }
+button.popt.on.apart { color: var(--st-critical); } button.popt.on.both { color: var(--st-good); } button.popt.on.out, button.popt.on.in { color: var(--teal); }
+.pairsays { margin: 8px 2px 0; font-size: .86rem; color: var(--muted); }
+.insides { display: grid; gap: 10px; margin-top: 14px; }
+.inside { display: flex; gap: 12px; align-items: flex-start; }
+.nm-panel .pairs { gap: 10px; } .nm-panel .pair { padding: 10px; } .nm-panel .inside { margin-top: 14px; }
+.nm-rules .pairs { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
