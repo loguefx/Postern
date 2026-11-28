@@ -225,7 +225,7 @@ i.k.warning { background: color-mix(in srgb, var(--st-warning) 35%, transparent)
 .st.up, .key.up { background: var(--st-good); } .st.slow, .key.slow { background: var(--st-warning); }
 .st.degraded, .key.degraded { background: var(--st-serious); } .st.down, .key.down { background: var(--st-critical); }
 .st.maint, .key.maint { background: var(--st-maint, #5b8def); }
-.st.none { background: transparent; box-shadow: inset 0 0 0 1px var(--st-none); } .key.none { background: var(--st-none); }
+.st.none { background: transparent; min-width: 0; } .key.none { background: var(--st-none); }
 .strip.mini { height: 14px; gap: 1px; } .strip.mini .st { min-width: 2px; border-radius: 3px; }
 .ticks { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
 .ticks.indent { margin-left: 56px; }

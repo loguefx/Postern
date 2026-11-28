@@ -27,13 +27,12 @@
 
 <section class="card gap">
   <table class="list statustable">
-    <thead><tr><th>App</th><th>Now</th><th class="hide-sm">Last 24 hours</th><th class="num">24 h</th><th class="num hide-sm">7 days</th><th class="num hide-sm">30 days</th>{{if not $.Public}}<th class="hide-sm">From you</th>{{end}}</tr></thead>
+    <thead><tr><th>App</th><th>Now</th><th class="num">24 h</th><th class="num hide-sm">7 days</th><th class="num hide-sm">30 days</th>{{if not $.Public}}<th class="hide-sm">From you</th>{{end}}</tr></thead>
     <tbody>
     {{range .Rows}}
       <tr>
-        <td><b>{{.Name}}</b></td>
+        <td><b>{{.Name}}</b>{{if not $.Public}}{{if $.Me.IsAdmin}}<div class="small"><a href="/admin/apps/{{.ID}}/history">History →</a></div>{{end}}{{end}}</td>
         <td class="nowrap"><span class="dot {{.State}}"></span> {{.Label}}{{with .Since}}<div class="muted small">since {{.}}</div>{{end}}{{if and (not $.Public) .Detail}}{{if or (eq .State "down") (eq .State "degraded")}}<div class="muted small">{{.Detail}}</div>{{end}}{{end}}</td>
-        <td class="hide-sm statuscell"><div class="strip mini" aria-label="Last 24 hours">{{range .Strip}}<span class="st {{.State}}" style="flex-grow: {{.Grow}}" title="{{.Tip}}"></span>{{end}}</div></td>
         <td class="num">{{.Day}}</td><td class="num hide-sm">{{.Week}}</td><td class="num hide-sm">{{.Month}}</td>
         {{if not $.Public}}<td class="hide-sm"><span class="reach muted small" data-url="{{.URL}}">checking…</span></td>{{end}}
       </tr>
