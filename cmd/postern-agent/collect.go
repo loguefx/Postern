@@ -72,7 +72,13 @@ func (c *collector) collect(ctx context.Context) agent.Report {
 		}
 		r.Containers = cs
 	}
+	r.Controls = c.controls()
 	return r
+}
+
+func (c *collector) controls() bool {
+	_, err := os.Stat(dockerSock)
+	return err == nil && on(c.cfg.Controls, true) && on(c.cfg.Docker, true)
 }
 
 func osName() string {

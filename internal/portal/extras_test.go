@@ -470,3 +470,72 @@ func TestAppDownAlerts(t *testing.T) {
 		t.Fatal("alerted during maintenance")
 	}
 }
+
+func TestContainerControlsAndHistory(t *testing.T) {
+	e := extrasEnv(t)
+	_, body := e.req("alice", "POST", "/admin/servers", url.Values{"name": {"Apps"}})
+	i := strings.Index(body, agent.TokenPrefix)
+	tok := body[i : i+len(agent.TokenPrefix)+48]
+	id := e.s.Store.View().Agents[0].ID
+	agentDo := func(method, path string, v any) (int, []byte) {
+		var rd *bytes.Reader
+		if v != nil {
+			raw, _ := json.Marshal(v)
+			rd = bytes.NewReader(raw)
+		} else {
+			rd = bytes.NewReader(nil)
+		}
+		req, _ := http.NewRequest(method, e.srv.URL+path, rd)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var b bytes.Buffer
+		b.ReadFrom(resp.Body)
+		return resp.StatusCode, b.Bytes()
+	}
+	rep := agent.Report{Host: "apps", At: time.Now(), CPUPct: 12, MemTotal: 100, MemAvail: 40, Controls: true,
+		Containers: []agent.Container{{Name: "jellyfin", Image: "jellyfin/jellyfin:latest", State: "running"}}}
+	agentDo("POST", "/api/agent/report", rep)
+
+	// Not a known container: refused.
+	if st, _ := e.req("alice", "POST", "/admin/servers/"+id+"/containers", url.Values{"container": {"other"}, "action": {"logs"}}); st != 400 {
+		t.Fatalf("unknown container: %d", st)
+	}
+	if st, _ := e.req("alice", "POST", "/admin/servers/"+id+"/containers", url.Values{"container": {"jellyfin"}, "action": {"rm"}}); st != 400 {
+		t.Fatalf("unknown action: %d", st)
+	}
+	st, body := e.req("alice", "POST", "/admin/servers/"+id+"/containers", url.Values{"container": {"jellyfin"}, "action": {"logs"}})
+	if st != http.StatusAccepted {
+		t.Fatalf("queue: %d %s", st, body)
+	}
+	var q struct{ Cmd string }
+	json.Unmarshal([]byte(body), &q)
+	// The agent picks it up…
+	st, raw := agentDo("GET", "/api/agent/commands", nil)
+	var cmds []agent.Command
+	json.Unmarshal(raw, &cmds)
+	if st != 200 || len(cmds) != 1 || cmds[0].Action != "logs" || cmds[0].Container != "jellyfin" || cmds[0].ID != q.Cmd {
+		t.Fatalf("poll: %d %s", st, raw)
+	}
+	// …and answers.
+	agentDo("POST", "/api/agent/result", agent.Result{ID: q.Cmd, OK: true, Output: "hello from jellyfin"})
+	_, body = e.req("alice", "GET", "/admin/servers/"+id+"/commands/"+q.Cmd, nil)
+	if !strings.Contains(body, `"state":"done"`) || !strings.Contains(body, "hello from jellyfin") {
+		t.Fatalf("status: %s", body)
+	}
+	// An agent with controls off is refused.
+	rep.Controls = false
+	agentDo("POST", "/api/agent/report", rep)
+	if st, _ := e.req("alice", "POST", "/admin/servers/"+id+"/containers", url.Values{"container": {"jellyfin"}, "action": {"restart"}}); st != http.StatusConflict {
+		t.Fatalf("controls off: %d", st)
+	}
+	// History was recorded and drawn.
+	if m := e.s.readMetrics(id, time.Now().Add(-time.Hour), time.Now().Add(time.Minute)); len(m) != 2 || m[0].CPU != 12 || m[0].Mem != 60 {
+		t.Fatalf("metrics: %+v", m)
+	}
+	_, body = e.req("alice", "GET", "/admin/servers/"+id+"?range=7d", nil)
+	must(t, 200, body, 200, "History", "CPU busy", "now 12%", `class="srvsvg"`, "reinstall the agent")
+}

@@ -31,6 +31,9 @@ type config struct {
 	Docker  *bool  `yaml:"docker"`  // read containers from /var/run/docker.sock (default: if it exists)
 	Updates *bool  `yaml:"updates"` // check registries for newer images (default true)
 	SMART   *bool  `yaml:"smart"`   // run smartctl (default: if installed)
+	// Controls: let Postern ask for restart/stop/start/update/logs of
+	// containers (default true). Nothing else can be asked for.
+	Controls *bool `yaml:"controls"`
 	// Skip these mount points (in addition to system ones).
 	SkipMounts []string       `yaml:"skip_mounts"`
 	Backups    []backupConfig `yaml:"backups"`
@@ -86,6 +89,10 @@ func main() {
 		log.Fatalf("config: set postern (Postern's address) and token (from Postern → Apps → Servers)")
 	}
 	log.Printf("postern-agent: reporting to %s every %s", cfg.Postern, every)
+	if c.controls() {
+		log.Printf("postern-agent: container controls on (set controls: false to turn off)")
+		go runControls(cfg)
+	}
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), every)
 		r := c.collect(ctx)

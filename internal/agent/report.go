@@ -30,6 +30,27 @@ type Report struct {
 	Backups    []Backup    `json:"backups,omitempty"`
 	Containers []Container `json:"containers,omitempty"`
 	Problems   []string    `json:"problems,omitempty"` // things the agent itself couldn't do
+	// Controls: the agent accepts restart/stop/start/update/logs requests.
+	Controls bool `json:"controls,omitempty"`
+}
+
+// Command is something Postern asks the agent to do with one container.
+// Only these actions exist; the agent never runs anything else.
+type Command struct {
+	ID        string `json:"id"`
+	Action    string `json:"action"` // logs, restart, stop, start, update
+	Container string `json:"container"`
+	Lines     int    `json:"lines,omitempty"` // for logs
+}
+
+// Actions are the only things a command can ask for.
+var Actions = []string{"logs", "restart", "stop", "start", "update"}
+
+// Result is the agent's answer to a command.
+type Result struct {
+	ID     string `json:"id"`
+	OK     bool   `json:"ok"`
+	Output string `json:"output"` // logs, or what happened
 }
 
 type Disk struct {
@@ -96,6 +117,7 @@ type Backup struct {
 
 type Container struct {
 	Name    string    `json:"name"`
+	Compose string    `json:"compose,omitempty"` // "project/service" when started by Docker Compose
 	Image   string    `json:"image"`
 	State   string    `json:"state"`  // running, exited…
 	Status  string    `json:"status"` // "Up 3 days"

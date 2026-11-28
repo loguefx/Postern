@@ -2,6 +2,53 @@
 {{define "content"}}
 <p><a href="/admin/servers">← Servers</a></p>
 <h1>{{.S.Name}}</h1>
+<dialog class="card cdialog" id="cdialog" aria-labelledby="cdtitle">
+  <div class="dhead"><h2 id="cdtitle" class="grow">Logs</h2>
+    <button type="button" class="small" id="cdrefresh">Refresh</button>
+    <button type="button" class="ghost small" id="cdclose" aria-label="Close">✕</button></div>
+  <p class="muted small" id="cdstate"></p>
+  <pre class="clog" id="cdout"></pre>
+</dialog>
+<script>
+(function () {
+  var dlg = document.getElementById('cdialog'), out = document.getElementById('cdout'), state = document.getElementById('cdstate');
+  var title = document.getElementById('cdtitle'), last = null;
+  function run(name, action) {
+    last = [name, action];
+    title.textContent = (action === 'logs' ? 'Logs: ' : action.charAt(0).toUpperCase() + action.slice(1) + ': ') + name;
+    out.textContent = ''; state.textContent = 'Asking the agent…';
+    document.getElementById('cdrefresh').hidden = action !== 'logs';
+    if (!dlg.open) dlg.showModal();
+    fetch('/admin/servers/{{.S.ID}}/containers', { method: 'POST', credentials: 'same-origin',
+      body: new URLSearchParams({ container: name, action: action }) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'That didn’t work.'); return j; }); })
+      .then(function (j) { poll(j.cmd, 0); })
+      .catch(function (e) { state.textContent = e.message; });
+  }
+  function poll(cmd, n) {
+    fetch('/admin/servers/{{.S.ID}}/commands/' + cmd, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.state === 'done') {
+        state.textContent = j.ok ? (last[1] === 'logs' ? 'Last 300 lines, newest at the bottom.' : 'Done.') : 'It didn’t work:';
+        out.textContent = j.output || '';
+        out.scrollTop = out.scrollHeight;
+        if (last[1] !== 'logs' && j.ok) setTimeout(function () { location.reload(); }, 1500);
+        return;
+      }
+      if (j.state === 'lost' || j.state === 'gone') { state.textContent = 'The agent didn’t pick it up. Is it running the newest version?'; return; }
+      state.textContent = j.state === 'running' ? (last[1] === 'update' ? 'Pulling the new image and recreating… this can take a minute.' : 'Working on it…') : 'Waiting for the agent…';
+      setTimeout(function () { poll(cmd, n + 1); }, n < 10 ? 500 : 1500);
+    }).catch(function () { setTimeout(function () { poll(cmd, n + 1); }, 2000); });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-c][data-a]'); if (!b) return;
+    if (b.dataset.ask && !confirm(b.dataset.ask)) return;
+    run(b.dataset.c, b.dataset.a);
+  });
+  document.getElementById('cdclose').addEventListener('click', function () { dlg.close(); });
+  document.getElementById('cdrefresh').addEventListener('click', function () { if (last) run(last[0], last[1]); });
+})();
+</script>
+
 {{with .Token}}
 <section class="card highlight">
   <h2>Install the agent</h2>
@@ -27,6 +74,23 @@
   <div class="stat"><span class="big">{{with $.S.TopTemp}}{{printf "%.0f" .C}} °C{{else}}–{{end}}</span><span class="muted small">{{with $.S.TopTemp}}{{.Name}}{{else}}no sensors{{end}}</span></div>
   <div class="stat"><span class="big">{{len .Containers}}</span><span class="muted small">containers{{if $.S.Updates}}, <a href="/admin/apps/updates">{{$.S.Updates}} updates</a>{{end}}</span></div>
 </div>
+
+<section class="card gap">
+  <div class="statushead"><h2>History</h2>
+    <div class="filters" role="group" aria-label="Time period">{{range $.Ranges}}<a class="seg" href="?range={{.ID}}"{{if eq $.Range .ID}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div></div>
+  <div class="srvcharts">
+  {{range $.Charts}}
+    <div class="srvchart">
+      <div class="srvchead"><b>{{.Title}}</b>{{if not .Empty}}<span class="muted small">now {{.Now}}{{if .Peak}} · peak {{.Peak}}{{end}}</span>{{end}}</div>
+      {{if .Empty}}<p class="muted small">No data yet. It fills in as the agent reports.</p>{{else}}
+      {{.SVG}}
+      <div class="ticks">{{range $.Ticks}}<span>{{.}}</span>{{end}}</div>
+      {{if gt (len .Keys) 1}}<div class="legend small">{{range .Keys}}<span><i class="key {{.Class}}"></i>{{.Label}}</span>{{end}}</div>{{end}}{{end}}
+    </div>
+  {{end}}
+  </div>
+  <p class="muted small">One point a minute, kept for 30 days. The red line is where Postern warns you.</p>
+</section>
 
 <div class="cols gap">
   <section class="card">
@@ -57,10 +121,19 @@
     {{else}}<p class="muted small">No backups configured. Add them to <code>/etc/postern-agent.yaml</code> on the server (restic, borg, or a folder) and restart the agent.</p>{{end}}
 
     <h2 class="gap">Containers</h2>
-    <table class="list small"><tbody>
-    {{range .Containers}}<tr><td><span class="dot {{if eq .State "running"}}up{{else}}none{{end}}"></span> <b>{{.Name}}</b><div class="muted ellip">{{.Image}}</div></td>
-      <td class="nowrap">{{.Status}}</td><td>{{with .Update}}{{if .Available}}<span class="chip warn">update</span>{{end}}{{end}}</td></tr>
-    {{else}}<tr><td class="muted">No containers (or the agent can't read Docker).</td></tr>{{end}}
+    {{if not .Controls}}<p class="note small">To restart containers and read their logs from here, reinstall the agent with the command from "New token / install command" below. It updates the agent; your settings and backups list stay.</p>{{end}}
+    <table class="list small ctable"><tbody>
+    {{range .Containers}}{{$c := .}}<tr>
+      <td><span class="dot {{if eq .State "running"}}up{{else}}none{{end}}"></span> <b>{{.Name}}</b><div class="muted ellip">{{.Image}}</div></td>
+      <td class="nowrap">{{.Status}}{{with .Update}}{{if .Available}} <span class="chip warn">update</span>{{end}}{{end}}</td>
+      {{if $.S.Report.Controls}}<td class="cacts nowrap">
+        <button type="button" class="small" data-c="{{.Name}}" data-a="logs">Logs</button>
+        {{if eq .State "running"}}<button type="button" class="small" data-c="{{.Name}}" data-a="restart" data-ask="Restart {{.Name}}?">Restart</button>
+        <button type="button" class="small ghost" data-c="{{.Name}}" data-a="stop" data-ask="Stop {{.Name}}? It stays off until you start it.">Stop</button>
+        {{else}}<button type="button" class="small" data-c="{{.Name}}" data-a="start">Start</button>{{end}}
+        {{with .Update}}{{if .Available}}<button type="button" class="small primary" data-c="{{$c.Name}}" data-a="update" data-ask="Update {{$c.Name}} to the newest {{$c.Image}}?{{if $c.Compose}} It's recreated with docker compose.{{end}}">Update</button>{{end}}{{end}}
+      </td>{{end}}
+    </tr>{{else}}<tr><td class="muted">No containers (or the agent can't read Docker).</td></tr>{{end}}
     </tbody></table>
     {{with .Problems}}<p class="muted small gap">The agent couldn't: {{join . "; "}}</p>{{end}}
   </section>

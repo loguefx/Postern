@@ -56,6 +56,7 @@ func containers(ctx context.Context) ([]agent.Container, error) {
 		State   string
 		Status  string
 		Created int64
+		Labels  map[string]string
 	}
 	if err := dockerGet(ctx, "/containers/json?all=1", &list); err != nil {
 		return nil, err
@@ -68,6 +69,9 @@ func containers(ctx context.Context) ([]agent.Container, error) {
 			name = strings.TrimPrefix(c.Names[0], "/")
 		}
 		ct := agent.Container{Name: name, Image: c.Image, State: c.State, Status: c.Status, Created: time.Unix(c.Created, 0)}
+		if p, sv := c.Labels["com.docker.compose.project"], c.Labels["com.docker.compose.service"]; p != "" && sv != "" {
+			ct.Compose = p + "/" + sv
+		}
 		info, ok := images[c.ImageID]
 		if !ok {
 			dockerGet(ctx, "/images/"+url.PathEscape(c.ImageID)+"/json", &info)

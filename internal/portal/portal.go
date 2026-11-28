@@ -93,6 +93,7 @@ type Server struct {
 	agents    agentState
 	watch     watchState
 	appAlerts appAlerts
+	cmds      cmdQueue
 }
 
 type applyResult struct {

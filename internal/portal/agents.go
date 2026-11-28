@@ -51,6 +51,7 @@ func (s *Server) agentRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/servers/{id}/token", s.admin(s.serverToken))
 	mux.HandleFunc("POST /admin/servers/{id}/delete", s.admin(s.serverDelete))
 	mux.HandleFunc("GET /admin/apps/updates", s.admin(s.updatesPage))
+	s.cmdRoutes(mux)
 }
 
 func (a *agentState) load(dir string) {
@@ -134,6 +135,7 @@ func (s *Server) agentReport(w http.ResponseWriter, r *http.Request) {
 			os.Rename(tmp, filepath.Join(dir, a.ID+".json"))
 		}
 	}
+	s.recordMetrics(a.ID, rep, now)
 	s.evaluateAgent(*a, rep, now)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -391,7 +393,15 @@ func (s *Server) renderServer(w http.ResponseWriter, r *http.Request, u *user, i
 	if !strings.HasPrefix(base, "http") {
 		base = "http://" + r.Host
 	}
-	s.render(w, r, u, http.StatusOK, "server.html", map[string]any{"S": row, "Token": token, "Base": base})
+	rng := r.URL.Query().Get("range")
+	span := map[string]time.Duration{"24h": 24 * time.Hour, "7d": 7 * 24 * time.Hour, "30d": 30 * 24 * time.Hour}[rng]
+	if span == 0 {
+		rng, span = "24h", 24*time.Hour
+	}
+	now := time.Now()
+	s.render(w, r, u, http.StatusOK, "server.html", map[string]any{"S": row, "Token": token, "Base": base,
+		"Range": rng, "Charts": s.serverCharts(id, now.Add(-span), now, row.TempWarn(), row.DiskWarn()), "Ticks": ticks(now.Add(-span), now, 5),
+		"Ranges": []mapOpt{{ID: "24h", Label: "24 hours"}, {ID: "7d", Label: "7 days"}, {ID: "30d", Label: "30 days"}}})
 }
 
 func (s *Server) serverSettings(w http.ResponseWriter, r *http.Request, u *user) {
