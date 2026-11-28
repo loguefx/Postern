@@ -1,0 +1,33 @@
+{{define "title"}}Commits · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$r := .R}}
+{{template "repohead" .}}
+<div class="toolbar">
+  {{template "branchpicker" .}}
+  {{with .Filter}}<span class="chip">Only changes to <b>{{.}}</b> <a href="/code/{{$r.Repo.Name}}/commits{{$r.Q}}" aria-label="Show all commits">×</a></span>{{end}}
+</div>
+{{range .Days}}
+<h2 class="dayhead">{{.Day}}</h2>
+<div class="card flush">
+  {{range .Commits}}
+  <div class="commitline">
+    <div class="avatar" aria-hidden="true">{{initial .Author}}</div>
+    <div class="grow">
+      <a class="subject" href="/code/{{$r.Repo.Name}}/commit/{{.Hash}}">{{.Subject}}</a>
+      <div class="muted small">{{.Author}} committed {{ago .When}}{{if gt (len .Parents) 1}} · <span class="chip">merge</span>{{end}}</div>
+    </div>
+    <span class="commitacts">
+      {{template "check" ($r.Check .Hash)}}
+      <a class="sha" href="/code/{{$r.Repo.Name}}/commit/{{.Hash}}" title="{{.Hash}}">{{.Short}}</a>
+      <a class="button small" href="/code/{{$r.Repo.Name}}/tree/?ref={{.Hash}}" title="Browse the files at this commit">Browse</a>
+    </span>
+  </div>
+  {{end}}
+</div>
+{{else}}
+<p class="empty">No commits{{with .Filter}} touch {{.}}{{end}}.</p>
+{{end}}
+<div class="pager">
+  {{with .Prev}}<a class="button" href="{{.}}">← Newer</a>{{end}}
+  {{with .Next}}<a class="button" href="{{.}}">Older →</a>{{end}}
+</div>
+{{end}}

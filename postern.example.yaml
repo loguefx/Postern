@@ -25,3 +25,22 @@ firewall:
   enforce: false
   lan: ""      # blank = detect (e.g. 192.168.0.0/24)
   scan: true   # find devices on the LAN every 5 minutes
+
+# Postern's DNS server: set your router's DHCP "DNS server" to this machine
+# and the Traffic page shows which sites each device looks up.
+dns:
+  enabled: true
+  listen: ":53"
+  keep_days: 30   # how long lookup history is kept
+
+# Actions: runs .github/workflows/*.yml in hosted repositories.
+# auto = use Docker if it's installed (mount /var/run/docker.sock into the
+# container, see compose.yaml), docker, shell (runs steps directly on this
+# machine: only for repositories you trust), or off.
+actions:
+  executor: auto
+
+# Git over SSH, signed in with keys people add on their Account page.
+ssh:
+  enabled: true
+  listen: ":2222"

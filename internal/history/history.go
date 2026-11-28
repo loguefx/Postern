@@ -24,6 +24,7 @@ const (
 	Degraded = "degraded" // answered with a server error
 	Down     = "down"     // no answer
 	NoData   = "none"     // Postern wasn't checking (e.g. it was off)
+	Maint    = "maint"    // down during planned maintenance: not an outage
 )
 
 // Interval is how often apps are checked; a longer silence counts as "no data".

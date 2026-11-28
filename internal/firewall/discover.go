@@ -142,6 +142,8 @@ func record(ctx context.Context, st *store.Store, lan netip.Prefix, seen []Neigh
 		}
 	}
 	now := time.Now()
+	firstScan := len(view.Devices) == 0
+	var added []string
 	err := st.Update(func(s *store.State) error {
 		for _, n := range seen {
 			if a, err := netip.ParseAddr(n.IP); err != nil || !lan.Contains(a) {
@@ -151,6 +153,7 @@ func record(ctx context.Context, st *store.Store, lan netip.Prefix, seen []Neigh
 			if d == nil {
 				s.Devices = append(s.Devices, store.Device{MAC: n.MAC, FirstSeen: now})
 				d = &s.Devices[len(s.Devices)-1]
+				added = append(added, n.MAC)
 			}
 			d.IP, d.LastSeen = n.IP, now
 			if d.Hostname == "" {
@@ -161,8 +164,21 @@ func record(ctx context.Context, st *store.Store, lan netip.Prefix, seen []Neigh
 	})
 	if err != nil {
 		log.Printf("discovery: save: %v", err)
+		return
+	}
+	// Announce newcomers (not everything found by the very first scan).
+	if OnNewDevice != nil && !firstScan {
+		v := st.View()
+		for _, mac := range added {
+			if d := v.Device(mac); d != nil {
+				OnNewDevice(*d)
+			}
+		}
 	}
 }
+
+// OnNewDevice, if set, hears about devices seen for the first time.
+var OnNewDevice func(store.Device)
 
 // Identities remembers which person last signed in to Postern from which address.
 // That's how the firewall knows whose phone or laptop a device is, without a VPN app.

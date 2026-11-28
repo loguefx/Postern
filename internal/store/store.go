@@ -12,6 +12,9 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"postern/internal/dns"
+	"postern/internal/notify"
 )
 
 type App struct {
@@ -23,6 +26,13 @@ type App struct {
 	// ServiceLogin is the directory account this app signs in with, if you made one.
 	ServiceLogin string    `json:"service_login,omitempty"`
 	Created      time.Time `json:"created"`
+	// Public: shown on the status page anyone can open without signing in.
+	Public bool `json:"public,omitempty"`
+	// Widget: how Postern reads the app for home page widgets (now playing,
+	// downloads). Kind says which API; the key or login is kept here.
+	WidgetKind string `json:"widget_kind,omitempty"` // jellyfin, qbittorrent, sabnzbd
+	APIKey     string `json:"api_key,omitempty"`
+	APIUser    string `json:"api_user,omitempty"`
 }
 
 // Policy is what a device category may do on the network.
@@ -61,9 +71,10 @@ func (p Policy) Label() string {
 }
 
 type Category struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Policy Policy `json:"policy"`
+	ID     string        `json:"id"`
+	Name   string        `json:"name"`
+	Policy Policy        `json:"policy"`
+	Rules  CategoryRules `json:"rules,omitempty"`
 }
 
 type Device struct {
@@ -75,6 +86,18 @@ type Device struct {
 	Owner     string    `json:"owner,omitempty"`    // directory user id
 	FirstSeen time.Time `json:"first_seen"`
 	LastSeen  time.Time `json:"last_seen"`
+	// PausedUntil turns the device's internet off until then (Forever = until turned back on).
+	PausedUntil time.Time `json:"paused_until,omitempty"`
+	// Zone is the network (VLAN) the device belongs on; "" = the main network.
+	Zone string `json:"zone,omitempty"`
+	// OnlySee, if set, limits which devices (by MAC) this one may reach at home.
+	OnlySee []string `json:"only_see,omitempty"`
+	// Vendor is the maker, from the first half of the MAC address.
+	Vendor string `json:"vendor,omitempty"`
+	// Wake shows a Wake-on-LAN button on the home page (for admins).
+	Wake bool `json:"wake,omitempty"`
+	// Allowed: an admin looked at this device and said it belongs here.
+	Allowed bool `json:"allowed,omitempty"`
 }
 
 func (d Device) Label() string {
@@ -83,6 +106,8 @@ func (d Device) Label() string {
 		return d.Name
 	case d.Hostname != "":
 		return d.Hostname
+	case d.Vendor != "":
+		return d.Vendor + " device"
 	}
 	return d.IP
 }
@@ -92,7 +117,85 @@ type State struct {
 	Categories []Category `json:"categories"`
 	Devices    []Device   `json:"devices"`
 	// Unknown is the policy for devices with no category.
-	UnknownPolicy Policy `json:"unknown_policy,omitempty"`
+	UnknownPolicy Policy          `json:"unknown_policy,omitempty"`
+	DNS           DNSSettings     `json:"dns"`
+	Code          CodeSettings    `json:"code"`
+	Notify        notify.Settings `json:"notify"`
+	// PausedPeople have no internet on any of their devices until the time given.
+	PausedPeople map[string]time.Time `json:"paused_people,omitempty"`
+	// Zones are your networks (VLANs); ZoneLinks say which may reach which.
+	Zones     []Zone     `json:"zones,omitempty"`
+	ZoneLinks []ZoneLink `json:"zone_links,omitempty"`
+
+	Announcements []Announcement      `json:"announcements,omitempty"`
+	Dismissed     map[string][]string `json:"dismissed,omitempty"` // user -> announcement ids
+	Requests      []Request           `json:"requests,omitempty"`
+	Maintenance   []Maintenance       `json:"maintenance,omitempty"`
+	GameServers   []GameServer        `json:"game_servers,omitempty"`
+	Agents        []AgentServer       `json:"agents,omitempty"`
+	GuestWiFi     GuestWiFi           `json:"guest_wifi"`
+	Report        WeeklyReport        `json:"report"`
+	Widgets       Widgets             `json:"widgets"`
+	Watch         Watch               `json:"watch"`
+
+	Features Features `json:"features"`
+	Backup   Backup   `json:"backup"`
+	Setup    Setup    `json:"setup"`
+}
+
+// Backup is where and how often Postern copies itself somewhere safe.
+type Backup struct {
+	Folder   string    `json:"folder,omitempty"` // a folder or mounted network share
+	Daily    bool      `json:"daily,omitempty"`
+	Keep     int       `json:"keep,omitempty"` // how many backups to keep in the folder; 0 = 7
+	LastAt   time.Time `json:"last_at,omitempty"`
+	LastFile string    `json:"last_file,omitempty"`
+	LastErr  string    `json:"last_err,omitempty"`
+}
+
+// KeepCount is how many backups stay in the folder.
+func (b Backup) KeepCount() int {
+	if b.Keep <= 0 {
+		return 7
+	}
+	return b.Keep
+}
+
+// Setup remembers the setup guide: which steps are done, and the choices made.
+type Setup struct {
+	Done    map[string]bool `json:"done,omitempty"`
+	Skipped bool            `json:"skipped,omitempty"` // the guide was closed for good
+	Mode    string          `json:"mode,omitempty"`    // "dns" (watch and filter) or "gateway" (Postern is the router)
+}
+
+// Features are optional parts of Postern, switched on in Settings.
+type Features struct {
+	VLANs bool `json:"vlans,omitempty"` // separate networks (VLANs) on the network map
+}
+
+// CodeSettings are choices for the Code section.
+type CodeSettings struct {
+	TokensOnly bool `json:"tokens_only,omitempty"` // git refuses passwords; tokens and SSH keys only
+}
+
+// DNSSettings are the network name server's choices, made on the Traffic page.
+type DNSSettings struct {
+	Upstreams []string `json:"upstreams,omitempty"` // where lookups go; empty = Postern's defaults
+	Blocked   []string `json:"blocked,omitempty"`   // sites nobody on the network can look up
+	Allowed   []string `json:"allowed,omitempty"`   // never blocked, whatever a list says
+
+	Lists       []dns.List    `json:"lists,omitempty"`         // block list subscriptions
+	Suffix      string        `json:"suffix,omitempty"`        // home domain for local names; "" = "home"
+	NoAutoNames bool          `json:"no_auto_names,omitempty"` // don't name apps and devices automatically
+	Records     []LocalRecord `json:"records,omitempty"`       // names you add yourself
+}
+
+// HomeSuffix is the domain local names end in ("jellyfin.home").
+func (s DNSSettings) HomeSuffix() string {
+	if s.Suffix == "" {
+		return "home"
+	}
+	return s.Suffix
 }
 
 func (s *State) App(id string) *App {
@@ -196,4 +299,12 @@ func NewID() string {
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+// Path is the file the state is saved in.
+func (s *Store) Path() string { return s.path }
+
+// Replace swaps in a whole state (used when restoring a backup) and saves it.
+func (s *Store) Replace(st State) error {
+	return s.Update(func(draft *State) error { *draft = st; return nil })
 }

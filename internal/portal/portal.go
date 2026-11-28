@@ -21,14 +21,19 @@ import (
 	"sync/atomic"
 	"time"
 
+	"postern/internal/actions"
 	"postern/internal/auth"
 	"postern/internal/config"
 	"postern/internal/directory"
+	"postern/internal/dns"
 	"postern/internal/firewall"
 	"postern/internal/health"
 	"postern/internal/history"
 	"postern/internal/invite"
+	"postern/internal/keys"
 	"postern/internal/ldapproxy"
+	"postern/internal/repos"
+	"postern/internal/sshgit"
 	"postern/internal/store"
 )
 
@@ -36,17 +41,25 @@ import (
 var assets embed.FS
 
 type Deps struct {
-	Dir        *directory.Client
-	Pw         directory.Passworder
-	Sessions   *auth.Sessions
-	Invites    *invite.Store
-	Store      *store.Store
-	Health     *health.Checker
-	History    *history.Store
-	Activity   *ldapproxy.Activity
-	Identities *firewall.Identities
-	LAN        netip.Prefix
-	Self       netip.Addr
+	Dir         *directory.Client
+	Pw          directory.Passworder
+	Sessions    *auth.Sessions
+	Invites     *invite.Store
+	Store       *store.Store
+	Health      *health.Checker
+	History     *history.Store
+	Activity    *ldapproxy.Activity
+	Identities  *firewall.Identities
+	Repos       *repos.Store
+	Actions     *actions.Runner
+	Keys        *keys.Store
+	SSH         *sshgit.Server
+	DNS         *dns.Server
+	DNSActivity *dns.Activity
+	DNSLists    *dns.Lists
+	Usage       *firewall.Usage // bytes per device (gateway mode)
+	LAN         netip.Prefix
+	Self        netip.Addr
 }
 
 type Server struct {
@@ -60,7 +73,25 @@ type Server struct {
 	fwMu      sync.Mutex
 	lastApply applyResult
 
-	probed sync.Map // app id+url -> already asked "what are you?"
+	probed  sync.Map // app id+url -> already asked "what are you?"
+	gitAuth sync.Map // sha256(uid, password) -> time.Time until which it's trusted
+
+	publicBase atomic.Value // "https://postern.home", for links in notifications
+	imp        imports      // repositories being imported
+	lists      compiledLists
+	alerts     alertLimiter
+	audit      *auditLog
+	backupMu   sync.Mutex
+	net        netState
+
+	launches *launchLog
+	locks    *lockouts
+	vendors  vendors
+	games    gameState
+	widgets  widgetCache
+	isp      *ispLog
+	agents   agentState
+	watch    watchState
 }
 
 type applyResult struct {
@@ -99,17 +130,20 @@ func ago(t time.Time) string {
 }
 
 func New(cfg *config.Config, deps Deps) (*Server, error) {
-	s := &Server{cfg: cfg, Deps: deps, pages: map[string]*template.Template{}}
+	s := &Server{cfg: cfg, Deps: deps, pages: map[string]*template.Template{}, audit: openAudit(cfg.Server.DataDir),
+		launches: openLaunches(cfg.Server.DataDir), locks: newLockouts(), isp: openISP(cfg.Server.DataDir)}
 	files, err := fs.Glob(assets, "templates/*.html")
 	if err != nil {
 		return nil, err
 	}
+	// templates/part_*.html are shared pieces (like the diff view), available to every page.
+	partials, _ := fs.Glob(assets, "templates/part_*.html")
 	for _, f := range files {
 		name := path.Base(f)
-		if name == "layout.html" {
+		if name == "layout.html" || strings.HasPrefix(name, "part_") {
 			continue
 		}
-		t, err := template.New("layout.html").Funcs(funcs).ParseFS(assets, "templates/layout.html", f)
+		t, err := template.New("layout.html").Funcs(funcs).ParseFS(assets, append([]string{"templates/layout.html", f}, partials...)...)
 		if err != nil {
 			return nil, fmt.Errorf("template %s: %w", name, err)
 		}
@@ -131,7 +165,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /logout", s.logout)
 	mux.HandleFunc("GET /invite/{token}", s.invitePage)
 	mux.HandleFunc("POST /invite/{token}", s.inviteSubmit)
-	mux.HandleFunc("GET /{$}", s.signedIn(s.launcher))
 
 	mux.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/people", http.StatusFound)
@@ -177,6 +210,27 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /admin/invites", s.admin(s.invitesList))
 	mux.HandleFunc("POST /admin/invites", s.admin(s.invitesCreate))
 	mux.HandleFunc("POST /admin/invites/{token}/revoke", s.admin(s.invitesRevoke))
+	// Code: git repositories (web UI) and clone/push over HTTP
+	s.codeRoutes(mux)
+	s.issueRoutes(mux)
+	s.actionsRoutes(mux)
+	s.accountRoutes(mux)
+	s.protectRoutes(mux)
+	s.notifyRoutes(mux)
+	s.releaseRoutes(mux)
+	s.mirrorRoutes(mux)
+	s.dnsRoutes(mux)
+	s.mapRoutes(mux)
+	s.opsRoutes(mux)
+	s.trafficRoutes(mux)
+	s.communityRoutes(mux)
+	s.statusRoutes(mux)
+	s.deviceExtraRoutes(mux)
+	s.gameRoutes(mux)
+	s.homeRoutes(mux)
+	s.extrasRoutes(mux)
+	mux.HandleFunc("POST /admin/settings/unlock", s.admin(s.unlockSubmit))
+	mux.HandleFunc("/git/", s.gitHTTP)
 
 	// Rejects cross-site form posts (CSRF) using Sec-Fetch-Site / Origin.
 	return securityHeaders(http.NewCrossOriginProtection().Handler(mux))
@@ -289,7 +343,9 @@ func isOwner(u directory.User) bool {
 
 type user struct {
 	ID, Name string
+	Email    string
 	Groups   map[int]bool
+	ReadOnly bool // signed in to git with a read-only token
 	Admin    bool
 }
 
@@ -302,12 +358,16 @@ func (s *Server) currentUser(r *http.Request) *user {
 	if !ok {
 		return nil
 	}
-	// Looked up on every request, so removing someone or changing their groups takes effect immediately.
-	lu, err := s.Dir.User(r.Context(), uid)
+	return s.loadUser(r.Context(), uid)
+}
+
+// loadUser is looked up on every request, so removing someone or changing their groups takes effect immediately.
+func (s *Server) loadUser(ctx context.Context, uid string) *user {
+	lu, err := s.Dir.User(ctx, uid)
 	if err != nil {
 		return nil
 	}
-	u := &user{ID: lu.ID, Name: displayName(lu), Groups: map[int]bool{}, Admin: isOwner(lu)}
+	u := &user{ID: lu.ID, Name: displayName(lu), Email: lu.Email, Groups: map[int]bool{}, Admin: isOwner(lu)}
 	for _, g := range lu.Groups {
 		u.Groups[g.ID] = true
 		if g.DisplayName == directory.AdminsGroup {
@@ -336,9 +396,10 @@ func (s *Server) signedIn(h userHandler) http.HandlerFunc {
 			http.Redirect(w, r, "/login?next="+urlQueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 			return
 		}
+		s.rememberBase(r)
 		// Being signed in from this address tells the firewall whose device it is.
 		s.Identities.Seen(clientIP(r), u.ID)
-		h(w, r, u)
+		s.audited(w, r, u, h)
 	}
 }
 
@@ -357,6 +418,7 @@ func (s *Server) admin(h userHandler) http.HandlerFunc {
 type tile struct {
 	ID, Name, URL, Initial string
 	Status                 health.Status
+	Maint                  bool // down during planned maintenance
 }
 
 func (s *Server) tileFor(a store.App) tile {
@@ -379,17 +441,6 @@ func canSee(u *user, a store.App) bool {
 	return false
 }
 
-func (s *Server) launcher(w http.ResponseWriter, r *http.Request, u *user) {
-	var tiles []tile
-	for _, a := range s.Store.View().Apps {
-		if canSee(u, a) {
-			tiles = append(tiles, s.tileFor(a))
-		}
-	}
-	sort.Slice(tiles, func(i, j int) bool { return strings.ToLower(tiles[i].Name) < strings.ToLower(tiles[j].Name) })
-	s.render(w, r, u, http.StatusOK, "launcher.html", map[string]any{"Tiles": tiles})
-}
-
 // ---- rendering & flash messages ----
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, u *user, status int, page string, data map[string]any) {
@@ -398,6 +449,10 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, u *user, status 
 	}
 	data["Me"] = u
 	data["Path"] = r.URL.Path
+	if u != nil {
+		data["Features"] = s.Store.View().Features
+		data["Net"] = s.netNow()
+	}
 	data["Section"] = section(r.URL.Path)
 	if kind, msg, ok := takeFlash(w, r); ok {
 		if kind == "err" {
@@ -464,10 +519,21 @@ func section(p string) string {
 	switch {
 	case strings.HasPrefix(p, "/admin/people"), strings.HasPrefix(p, "/admin/groups"), strings.HasPrefix(p, "/admin/invites"):
 		return "people"
-	case strings.HasPrefix(p, "/admin/apps"):
+	case strings.HasPrefix(p, "/admin/apps"), strings.HasPrefix(p, "/admin/servers"):
 		return "apps"
-	case strings.HasPrefix(p, "/admin/network"), strings.HasPrefix(p, "/admin/devices"), strings.HasPrefix(p, "/admin/firewall"):
+	case strings.HasPrefix(p, "/admin/network"), strings.HasPrefix(p, "/admin/devices"), strings.HasPrefix(p, "/admin/firewall"),
+		strings.HasPrefix(p, "/admin/traffic"), strings.HasPrefix(p, "/admin/internet"), strings.HasPrefix(p, "/admin/exposure"):
 		return "network"
+	case p == "/code" || strings.HasPrefix(p, "/code/"):
+		return "code"
+	case strings.HasPrefix(p, "/admin/settings"), strings.HasPrefix(p, "/admin/welcome"):
+		return "settings"
+	case p == "/status":
+		return "status"
+	case p == "/requests":
+		return "requests"
+	case strings.HasPrefix(p, "/account"):
+		return "account"
 	}
 	return "home"
 }

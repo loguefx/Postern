@@ -1,0 +1,93 @@
+{{define "title"}}Settings · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$r := .R}}
+{{template "repohead" .}}
+<div class="cols">
+  <section class="card">
+    <h2>About and access</h2>
+    <form method="post" action="/code/{{$r.Repo.Name}}/settings">
+      <label>Description<input name="description" value="{{$r.Repo.Description}}" maxlength="200"></label>
+      <fieldset><legend>Who can see and push to it</legend>
+        {{range .Groups}}{{if ne .ID $.AdminsID}}<label class="check"><input type="checkbox" name="group" value="{{.ID}}"{{if index $.Selected .ID}} checked{{end}}> {{.DisplayName}}</label>{{end}}{{end}}
+        <small class="muted">Admins can always use every repository.</small>
+      </fieldset>
+      <button class="primary">Save</button>
+    </form>
+  </section>
+  <section class="card" id="protection">
+    <h2>Branch protection</h2>
+    <p class="muted small">Keep important branches safe. Rules apply to pushes over HTTPS and SSH, web edits and merges.</p>
+    <ul class="blocklist">
+    {{range $r.Meta.Protections}}
+      <li><div><code>{{.Pattern}}</code>
+        <div class="small muted">{{if .RequirePR}}pull requests only · {{end}}{{if .RequireChecks}}checks must pass · {{end}}{{if .RequireApproval}}needs an approval · {{end}}{{if .BlockForce}}no force-push · {{end}}{{if .BlockDelete}}can't be deleted{{end}}</div></div>
+        <form method="post" action="/code/{{$r.Repo.Name}}/settings/protection/delete" data-confirm="Stop protecting {{.Pattern}}?"><input type="hidden" name="pattern" value="{{.Pattern}}"><button class="link small">Remove</button></form></li>
+    {{else}}
+      <li class="muted small">No protected branches.</li>
+    {{end}}
+    </ul>
+    <form method="post" action="/code/{{$r.Repo.Name}}/settings/protection" class="gap">
+      <label>Branch<input name="pattern" value="{{$r.Default}}" required maxlength="100" spellcheck="false">
+        <small class="muted">A name like <code>main</code>, or a prefix like <code>release/*</code>.</small></label>
+      <label class="check"><input type="checkbox" name="require_pr" value="1" checked> Changes must go through a pull request</label>
+      <label class="check"><input type="checkbox" name="require_checks" value="1" checked> Checks (Actions) must pass before merging</label>
+      <label class="check"><input type="checkbox" name="require_approval" value="1"> Needs an approving review before merging</label>
+      <label class="check"><input type="checkbox" name="block_force" value="1" checked> Block force-pushes</label>
+      <label class="check"><input type="checkbox" name="block_delete" value="1" checked> Block deleting the branch</label>
+      <button class="primary">Protect branch</button>
+    </form>
+  </section>
+  <section class="card" id="mirror">
+    <h2>Mirroring</h2>
+    {{with $r.Meta.PullMirror}}
+    <div class="note"><p><b>Read-only mirror</b> of <code>{{.URL}}</code>. Postern updates it every hour; pushes here are refused.</p>
+      <p class="small muted">Last updated {{ago .LastSync}}{{with .LastErr}} · <span class="bad">{{.}}</span>{{end}}</p></div>
+    <div class="actions left gap">
+      <form method="post" action="/code/{{$r.Repo.Name}}/settings/mirror/pull/now"><button class="small">Update now</button></form>
+      <form method="post" action="/code/{{$r.Repo.Name}}/settings/mirror/pull/stop" data-confirm="Stop mirroring? The repository keeps everything it has and accepts pushes."><button class="small danger">Stop mirroring</button></form>
+    </div>
+    {{else}}
+    <p class="muted small">Push every branch and tag to another server after each change, for an off-site backup (GitHub, GitLab, another Postern…).</p>
+    {{with $r.Meta.PushMirror}}
+    <p class="small">Pushing to <code>{{.URL}}</code>. {{if .LastSync.IsZero}}Not pushed yet.{{else}}Last push {{ago .LastSync}}{{end}}{{with .LastErr}} · <span class="bad">{{.}}</span>{{end}}</p>
+    <div class="actions left">
+      <form method="post" action="/code/{{$r.Repo.Name}}/settings/mirror/push/now"><button class="small">Push now</button></form>
+      <form method="post" action="/code/{{$r.Repo.Name}}/settings/mirror/push/delete" data-confirm="Stop pushing to {{.URL}}?"><button class="small danger">Stop</button></form>
+    </div>
+    {{end}}
+    <form method="post" action="/code/{{$r.Repo.Name}}/settings/mirror/push" class="gap">
+      <label>Push to<input name="url" required value="{{with $r.Meta.PushMirror}}{{.URL}}{{end}}" placeholder="https://github.com/you/backup.git" spellcheck="false"></label>
+      <label>Username<input name="username" value="{{with $r.Meta.PushMirror}}{{.Username}}{{end}}" autocomplete="off"></label>
+      <label>Token<input name="token" type="password" autocomplete="new-password" placeholder="{{with $r.Meta.PushMirror}}{{if .Token}}saved, leave empty to keep{{end}}{{end}}">
+        <small class="muted">Needs permission to push. On GitHub: a fine-grained token with Contents read and write.</small></label>
+      <button class="primary">{{if $r.Meta.PushMirror}}Save{{else}}Start mirroring{{end}}</button>
+    </form>
+    {{end}}
+  </section>
+  <section class="card" id="secrets">
+    <h2>Secrets for Actions</h2>
+    <p class="muted small">Passwords and tokens your workflows need, like a deploy key. Use them as <code>${{"{{"}} secrets.NAME }}</code>.
+      Their values are hidden from logs and can't be read back here.</p>
+    <ul class="blocklist">
+    {{range .Secrets}}
+      <li><code>{{.}}</code>
+        <form method="post" action="/code/{{$r.Repo.Name}}/settings/secrets/delete" data-confirm="Delete the secret {{.}}?"><input type="hidden" name="name" value="{{.}}"><button class="link small">Delete</button></form></li>
+    {{else}}
+      <li class="muted small">No secrets yet.</li>
+    {{end}}
+    </ul>
+    <form method="post" action="/code/{{$r.Repo.Name}}/settings/secrets" class="gap">
+      <label>Name<input name="name" required maxlength="64" placeholder="DEPLOY_TOKEN" autocomplete="off" spellcheck="false"></label>
+      <label>Value<textarea name="value" required rows="2" class="mdinput" autocomplete="off" spellcheck="false"></textarea></label>
+      <button>Save secret</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2 class="bad">Delete repository</h2>
+    <p class="muted">This deletes {{$r.Repo.Name}} and its whole history from Postern. It can't be undone, so make sure someone has a clone first.</p>
+    <form method="post" action="/code/{{$r.Repo.Name}}/settings/delete" data-confirm="Delete {{$r.Repo.Name}} for good?">
+      <label>Type <b>{{$r.Repo.Name}}</b> to confirm<input name="confirm" required autocomplete="off"></label>
+      <button class="danger">Delete repository</button>
+    </form>
+  </section>
+</div>
+{{end}}

@@ -1,0 +1,91 @@
+{{define "title"}}Your account · Postern{{end}}
+{{define "content"}}
+<div class="pagehead2">
+  <div class="meavatar big" aria-hidden="true">{{initial .Me.Name}}</div>
+  <div><h1>{{.Me.Name}}</h1><p class="muted">Signed in as <b>{{.Me.ID}}</b>{{with .Me.Email}} · {{.}}{{end}} · <a href="/account/usage">Your devices and usage →</a></p></div>
+</div>
+{{with .Error}}<p class="flash err" role="alert">{{.}}</p>{{end}}
+
+{{with .NewToken}}
+<section class="card highlight newtoken">
+  <h2>Your new token: {{$.NewTokenName}}</h2>
+  <p>Copy it now. For your safety, Postern can't show it again.</p>
+  <div class="copyrow"><code id="newtoken" class="bigcode">{{.}}</code><button type="button" class="primary small" data-copy="newtoken">Copy</button></div>
+  <p class="muted small">Use it as the password when git asks. To save it so you aren't asked every time:
+    <code>git config --global credential.helper store</code> (or your system's keychain helper).</p>
+</section>
+{{end}}
+
+<div class="cols">
+  <section class="card">
+    <h2>Access tokens</h2>
+    <p class="muted small">Tokens let git clone and push over HTTPS without your Postern password. Make one per computer, so you can revoke a lost laptop's without touching the others.
+      {{if .TokensOnly}}<b>This Postern only accepts tokens and SSH keys for git.</b>{{end}}</p>
+    <table class="list">
+      <tbody>
+      {{range .Tokens}}
+      <tr>
+        <td><b>{{.Name}}</b> <span class="chip">{{if .Write}}read and push{{else}}read only{{end}}</span>
+          <div class="muted small">…{{.Hint}} · made {{ago .Created}} · {{if .LastUsed.IsZero}}never used{{else}}last used {{ago .LastUsed}}{{end}}
+            {{if not .Expires.IsZero}} · {{if .Expired}}<span class="bad">expired</span>{{else}}expires {{when .Expires}}{{end}}{{end}}</div></td>
+        <td class="actions"><form method="post" action="/account/tokens/{{.ID}}/revoke" data-confirm="Revoke {{.Name}}? Anything using it stops working."><button class="small danger">Revoke</button></form></td>
+      </tr>
+      {{else}}
+      <tr><td class="muted">No tokens yet.</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </section>
+  <section class="card">
+    <h2>New token</h2>
+    <form method="post" action="/account/tokens">
+      <label>Name<input name="name" required maxlength="60" placeholder="Work laptop"></label>
+      <label>Can<select name="access"><option value="write">Read and push</option><option value="read">Only read (clone and fetch)</option></select></label>
+      <label>Expires<select name="days"><option value="0">Never</option><option value="30">In 30 days</option><option value="90" selected>In 90 days</option><option value="365">In a year</option></select></label>
+      <button class="primary">Make token</button>
+    </form>
+  </section>
+</div>
+
+<section class="card gap" id="email">
+  <h2>Email</h2>
+  <form method="post" action="/account/email" class="inlinecheck">
+    <label class="check"><input type="checkbox" name="email" value="1"{{if not .EmailOff}} checked{{end}} onchange="this.form.submit()"> Email me about my issues, pull requests and failed workflows{{with .Me.Email}} ({{.}}){{else}} (add an email address to your account first){{end}}</label>
+    <noscript><button class="small">Save</button></noscript>
+  </form>
+</section>
+
+<div class="cols gap" id="ssh">
+  <section class="card">
+    <h2>SSH keys</h2>
+    {{if .SSHPort}}
+    <p class="muted small">Clone and push with <code>ssh://git@{{.Host}}:{{.SSHPort}}/&lt;repository&gt;.git</code>. Postern's fingerprint, to check the first time you connect: <code>{{.HostKey}}</code></p>
+    {{else}}
+    <p class="flash err">SSH isn't running on this Postern, so keys can't be used yet. HTTPS with a token works.</p>
+    {{end}}
+    <table class="list">
+      <tbody>
+      {{range .SSHKeys}}
+      <tr>
+        <td><b>{{.Name}}</b> <span class="chip">{{.Type}}</span>
+          <div class="muted small mono">{{.Fingerprint}}</div>
+          <div class="muted small">added {{ago .Created}} · {{if .LastUsed.IsZero}}never used{{else}}last used {{ago .LastUsed}}{{end}}</div></td>
+        <td class="actions"><form method="post" action="/account/ssh/{{.ID}}/delete" data-confirm="Remove {{.Name}}?"><button class="small danger">Remove</button></form></td>
+      </tr>
+      {{else}}
+      <tr><td class="muted">No SSH keys yet.</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </section>
+  <section class="card">
+    <h2>Add an SSH key</h2>
+    <form method="post" action="/account/ssh">
+      <label>Name <span class="muted">(optional)</span><input name="name" maxlength="60" placeholder="Desktop"></label>
+      <label>Public key<textarea name="key" rows="4" required class="mono" placeholder="ssh-ed25519 AAAA… you@computer" spellcheck="false"></textarea>
+        <small class="muted">Paste the contents of <code>~/.ssh/id_ed25519.pub</code>. No key yet? Run <code>ssh-keygen -t ed25519</code>.</small></label>
+      <button class="primary">Add key</button>
+    </form>
+  </section>
+</div>
+{{end}}

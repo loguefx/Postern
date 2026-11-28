@@ -1,0 +1,53 @@
+{{define "title"}}Home page · Postern{{end}}
+{{define "content"}}
+<h1>Home page and reports</h1>
+<div class="cols">
+  <section class="card">
+    <h2>Widgets</h2>
+    <p class="muted small">Extras on the home page. Now playing and downloads need a key on the app's page (Apps → the app → Widget), and only admins see them.</p>
+    <form method="post" action="/admin/settings/home">
+      <input type="hidden" name="part" value="widgets">
+      <label class="check"><input type="checkbox" name="who_home" value="1"{{if .W.WhoHome}} checked{{end}}> Who's home <span class="muted small">(people whose phones are on the network)</span></label>
+      <label class="check indent"><input type="checkbox" name="who_home_everyone" value="1"{{if .W.WhoHomeEveryone}} checked{{end}}> Everyone sees who's home, not just admins</label>
+      <label class="check"><input type="checkbox" name="now_playing" value="1"{{if .W.NowPlaying}} checked{{end}}> Now playing on Jellyfin</label>
+      <label class="check"><input type="checkbox" name="downloads" value="1"{{if .W.Downloads}} checked{{end}}> Download queues (qBittorrent, SABnzbd)</label>
+      <label class="check"><input type="checkbox" name="games" value="1"{{if .W.Games}} checked{{end}}> Game servers <span class="muted small">(<a href="/admin/apps/games">add them here</a>)</span></label>
+      <button class="primary">Save</button>
+    </form>
+
+    <h2 class="gap">Weekly report</h2>
+    <p class="muted small">One message to admins (ntfy and email) with uptime, new devices, blocked lookups, sign-ins and anything that needs attention.{{if not .Report.LastSent.IsZero}} Last sent {{when .Report.LastSent}}.{{end}}</p>
+    <form method="post" action="/admin/settings/home" class="inline-fields">
+      <input type="hidden" name="part" value="report">
+      <label class="check"><input type="checkbox" name="on" value="1"{{if not .Report.Off}} checked{{end}}> Send it every</label>
+      <select name="weekday" aria-label="Day">{{range $i, $d := .Weekdays}}<option value="{{$i}}"{{if eq $i $.Report.Weekday}} selected{{end}}>{{$d}}</option>{{end}}</select>
+      <label>at <select name="hour">{{range $h := hours}}<option value="{{$h}}"{{if eq $h $.Report.Hour}} selected{{end}}>{{printf "%02d:00" $h}}</option>{{end}}</select></label>
+      <button class="primary small">Save</button>
+    </form>
+    <form method="post" action="/admin/settings/report/now" class="gap"><button class="small">Send the report now</button>
+      <a class="small" href="/admin/settings/report">Preview it</a></form>
+  </section>
+
+  <section class="card">
+    <h2>Guest Wi-Fi</h2>
+    <p class="muted small">Guests scan a QR code to join. Postern doesn't change your router; type in what your guest network uses.</p>
+    {{with .QR}}<div class="qrbox">{{.}}</div>{{end}}
+    <form method="post" action="/admin/settings/home">
+      <input type="hidden" name="part" value="wifi">
+      <label>Network name (SSID)<input name="ssid" maxlength="32" value="{{.G.SSID}}" placeholder="Home-Guest"></label>
+      <label>Password<input name="password" value="{{.G.Password}}" autocomplete="off" spellcheck="false"></label>
+      <label>Security<select name="security">
+        <option value="WPA"{{if or (eq .G.Security "WPA") (eq .G.Security "")}} selected{{end}}>WPA2 / WPA3</option>
+        <option value="WEP"{{if eq .G.Security "WEP"}} selected{{end}}>WEP (old)</option>
+        <option value="nopass"{{if eq .G.Security "nopass"}} selected{{end}}>No password</option></select></label>
+      <label class="check"><input type="checkbox" name="hidden" value="1"{{if .G.Hidden}} checked{{end}}> The network is hidden</label>
+      <label class="check"><input type="checkbox" name="everyone" value="1"{{if .G.Everyone}} checked{{end}}> Show the code on everyone's home page <span class="muted small">(otherwise admins only)</span></label>
+      <h3 class="gap">Put guest devices in a category</h3>
+      <label>Guest network range <span class="muted">(optional)</span><input name="range" value="{{.G.Range}}" placeholder="192.168.50.0/24" spellcheck="false">
+        <small class="muted">If your guest Wi-Fi hands out addresses from its own range, new devices from it go into the category below. Postern has to be able to see that network.</small></label>
+      <label>Category<select name="category"><option value="">Don't change</option>{{range .Categories}}<option value="{{.ID}}"{{if eq .ID $.G.Category}} selected{{end}}>{{.Name}} ({{.Policy.Label}})</option>{{end}}</select></label>
+      <button class="primary">Save</button>
+    </form>
+  </section>
+</div>
+{{end}}

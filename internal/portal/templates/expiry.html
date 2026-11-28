@@ -1,0 +1,33 @@
+{{define "title"}}Certificates and domains · Postern{{end}}
+{{define "content"}}
+<div class="pagehead2">
+  <div class="grow"><h1>Certificates and domains</h1>
+    <p class="muted">When your apps' HTTPS certificates and your domains run out. You get a notification 3 weeks and 1 week before.{{if not .Checked.IsZero}} Checked {{ago .Checked}}.{{end}}</p></div>
+  <form method="post" action="/admin/apps/expiry/check"><button>Check now</button></form>
+</div>
+<section class="card">
+  <table class="list">
+    <thead><tr><th>Name</th><th>Runs out</th><th>Details</th></tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr>
+        <td><b>{{.Name}}</b><div class="muted small">{{.Kind}}{{with .Apps}} · {{join . ", "}}{{end}}</div></td>
+        <td class="nowrap">{{if .Err}}<span class="dot none"></span> –{{else}}<span class="dot {{if eq .Class "good"}}up{{else if eq .Class "warning"}}slow{{else}}down{{end}}"></span>
+          {{if lt .Days 0}}Expired{{else}}in {{.Days}} days{{end}}<div class="muted small">{{when .When}}</div>{{end}}</td>
+        <td class="small">{{with .Err}}<span class="muted">{{.}}</span>{{else}}{{.Detail}}{{if .Untrusted}}<div class="warnline">⚠ Browsers don't trust this certificate (self-signed or wrong name). Fine at home; not for sharing.</div>{{end}}{{end}}</td>
+      </tr>
+    {{else}}
+      <tr><td colspan="3" class="muted">{{if .Checked.IsZero}}Checking…{{else}}No HTTPS apps or domains to watch. Add names below.{{end}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+<section class="card gap">
+  <h2>Also watch</h2>
+  <p class="muted small">Apps with https:// addresses are watched on their own. Add other names here: websites, your domain, a reverse proxy. Domain dates come from the public registry (RDAP); home-only names like <code>.home</code> are skipped.</p>
+  <form method="post" action="/admin/apps/expiry/hosts">
+    <textarea name="hosts" rows="4" spellcheck="false" placeholder="example.com&#10;photos.example.com">{{join .Hosts "\n"}}</textarea>
+    <button class="primary">Save</button>
+  </form>
+</section>
+{{end}}

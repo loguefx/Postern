@@ -2,7 +2,17 @@
 {{define "content"}}
 <p><a href="/admin/network">← Devices</a></p>
 <h1>{{.Device.Label}}</h1>
-<p class="muted">{{.Device.IP}} · {{.Device.MAC}}{{with .Device.Hostname}} · {{.}}{{end}} · first seen {{when .Device.FirstSeen}}, last seen {{ago .Device.LastSeen}}</p>
+<div class="devacts">
+  <a class="button small" href="/admin/traffic/device/{{.Device.IP}}">See what it looks up →</a>
+  <form method="post" action="/admin/devices/{{.Device.MAC}}/pause" class="pauseform">
+    <input type="hidden" name="back" value="/admin/devices/{{.Device.MAC}}">
+    {{if .PausedNow}}<span class="chip bad">⏸ Paused{{if .PausedForever}}{{else}} until {{when .Device.PausedUntil}}{{end}}</span> <button class="small primary" name="for" value="">▶ Resume</button>
+    {{else}}<label class="sr" for="pausefor">Pause for</label><select id="pausefor" name="for"><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="morning">Until 7:00</option><option value="forever">Until I turn it back on</option></select>
+    <button class="small">⏸ Pause internet</button>{{end}}
+  </form>
+  <form method="post" action="/admin/devices/{{.Device.MAC}}/wake"><button class="small" title="Send a Wake-on-LAN packet">⏻ Wake</button></form>
+</div>
+<p class="muted">{{.Device.IP}} · {{.Device.MAC}}{{with .Device.Vendor}} · made by {{.}}{{end}}{{with .Device.Hostname}} · {{.}}{{end}} · first seen {{when .Device.FirstSeen}}, last seen {{ago .Device.LastSeen}}</p>
 <div class="cols">
   <section class="card">
     <h2>What it can reach</h2>
@@ -28,6 +38,10 @@
       <label>Owner<select name="owner"><option value="">Nobody / shared</option>{{$o := .Device.Owner}}{{range .People}}<option value="{{.ID}}"{{if eq .ID $o}} selected{{end}}>{{.Name}}</option>{{end}}</select>
         <small class="muted">The owner's groups decide which apps this device can reach.</small></label>
       <button class="primary">Save</button>
+    </form>
+    <form method="post" action="/admin/devices/{{.Device.MAC}}/wakebutton" class="gap">
+      <input type="hidden" name="on" value="{{if .Device.Wake}}0{{else}}1{{end}}">
+      <label class="check"><input type="checkbox" {{if .Device.Wake}}checked{{end}} onchange="this.form.submit()"> Show a Wake button for it on my home page</label>
     </form>
     <form method="post" action="/admin/devices/{{.Device.MAC}}/forget" data-confirm="Forget this device?">
       <button class="small link">Forget this device</button></form>

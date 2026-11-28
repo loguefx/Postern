@@ -1,0 +1,79 @@
+{{define "periods"}}
+<nav class="filters" aria-label="Period">
+  <a class="seg" href="?days=1"{{if eq .Days 1}} aria-current="true"{{end}}>Today</a>
+  <a class="seg" href="?days=7"{{if eq .Days 7}} aria-current="true"{{end}}>7 days</a>
+  <a class="seg" href="?days=30"{{if eq .Days 30}} aria-current="true"{{end}}>30 days</a>
+</nav>
+{{end}}
+
+{{define "lookupchart"}}
+<section class="card chartcard">
+  <div class="charthead">
+    <h2>Lookups {{if eq .Days 1}}today, by hour{{else}}per day{{end}}</h2>
+    <div class="legend"><span><i class="key okq"></i>Answered</span><span><i class="key blockedq"></i>Blocked</span></div>
+  </div>
+  <div class="lchart">
+    <div class="lyaxis" aria-hidden="true"><span>{{num .Max}}</span><span>{{num 0}}</span></div>
+    <div class="lbars" role="img" aria-label="Lookups {{if eq .Days 1}}per hour today{{else}}per day{{end}}; see the table below the chart for numbers">
+      <div class="lgrid" aria-hidden="true"><i></i><i></i><i></i></div>
+      {{range .Bars}}<div class="bcol{{if .IsNow}} now{{end}}" tabindex="0" data-tip="{{.Tip}}">
+        <div class="stack">{{if .Blocked}}<i class="bseg blockedq" style="height: {{.BlockedPct}}%"></i>{{end}}{{if .Allowed}}<i class="bseg okq" style="height: {{.AllowedPct}}%"></i>{{end}}</div>
+        <span class="xl">{{if .ShowLabel}}{{.Label}}{{end}}</span>
+      </div>{{end}}
+    </div>
+  </div>
+  <details class="tableview">
+    <summary>Show as a table</summary>
+    <div class="tablebox"><table class="list small">
+      <thead><tr><th>{{if eq .Days 1}}Hour{{else}}Day{{end}}</th><th>Lookups</th><th>Blocked</th></tr></thead>
+      <tbody>{{range .Bars}}<tr><td>{{.Label}}</td><td>{{num .Total}}</td><td>{{num .Blocked}}</td></tr>{{end}}</tbody>
+    </table></div>
+  </details>
+</section>
+<script>
+  (function () {
+    var tip = null;
+    function show(el) {
+      if (!tip) { tip = document.createElement('div'); tip.className = 'tip'; document.body.appendChild(tip); }
+      tip.textContent = el.dataset.tip;
+      var r = el.getBoundingClientRect();
+      tip.style.left = Math.max(8, Math.min(window.scrollX + r.left + r.width / 2 - 110, window.scrollX + document.documentElement.clientWidth - 230)) + 'px';
+      tip.style.top = (window.scrollY + r.top - 44) + 'px';
+      tip.hidden = false;
+    }
+    function hide() { if (tip) tip.hidden = true; }
+    document.querySelectorAll('.bcol').forEach(function (b) {
+      b.addEventListener('mouseenter', function () { show(b); });
+      b.addEventListener('focus', function () { show(b); });
+      b.addEventListener('mouseleave', hide);
+      b.addEventListener('blur', hide);
+    });
+  })();
+</script>
+{{end}}
+
+{{define "sitelist"}}
+<table class="list sites">
+  <thead><tr><th>Site</th><th class="qty">Lookups</th><th></th></tr></thead>
+  <tbody>
+  {{$max := 1}}{{with .Sum.Sites}}{{$max = (index . 0).Total}}{{end}}
+  {{range .Sum.Sites}}
+    <tr>
+      <td><b class="site">{{.Name}}</b>
+        <div class="meter" aria-hidden="true"><i style="width: {{barw .Total $max}}%"></i></div>
+        <div class="muted small">{{if gt .Devices 1}}{{.Devices}} devices · {{end}}last {{ago .Last}}{{if .Blocked}} · <span class="bad">{{num .Blocked}} blocked</span>{{end}}</div></td>
+      <td class="qty">{{num .Total}}</td>
+      <td class="actions">
+        {{if contains $.Blocklist .Name}}
+        <form method="post" action="/admin/traffic/unblock"><input type="hidden" name="domain" value="{{.Name}}"><input type="hidden" name="back" value="{{$.Path}}"><button class="small">Unblock</button></form>
+        {{else if not (hasPrefix .Name "reverse")}}
+        <form method="post" action="/admin/traffic/block" data-confirm="Block {{.Name}} and everything under it, for every device?"><input type="hidden" name="domain" value="{{.Name}}"><input type="hidden" name="back" value="{{$.Path}}"><button class="small danger">Block</button></form>
+        {{end}}
+      </td>
+    </tr>
+  {{else}}
+    <tr><td colspan="3" class="muted">Nothing looked up in this period.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

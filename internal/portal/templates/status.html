@@ -1,0 +1,69 @@
+{{define "title"}}Status · Postern{{end}}
+{{define "content"}}
+<h1>{{if .Public}}Service status{{else}}Is it down, or is it me?{{end}}</h1>
+{{if .Rows}}
+<div class="card statusbanner {{if .Down}}bad{{else}}good{{end}}" role="status">
+  <span class="big">{{if .Down}}✕{{else}}✓{{end}}</span>
+  <div><b>{{if .Down}}{{.Down}} app{{if ne .Down 1}}s are{{else}} is{{end}} having trouble right now{{else}}Everything is up{{end}}</b>
+    <div class="muted small">Postern checks every app every 30 seconds.</div></div>
+</div>
+{{end}}
+
+{{range .Maint}}
+<div class="card maintnote{{if .Now}} now{{end}}"><b>🔧 {{if .Now}}Maintenance now{{else}}Planned maintenance{{end}}{{with .AppNames}}: {{.}}{{end}}</b>
+  <div class="small">{{.When}}{{with .Note}} · {{.}}{{end}}</div></div>
+{{end}}
+
+{{if not .Public}}
+<section class="card gap" id="isitme">
+  <h2>Your connection</h2>
+  <ul class="checks">
+    <li id="chk-postern"><span class="ico">✓</span> Your device reaches Postern <span class="muted small" id="pms"></span></li>
+    <li id="chk-net" class="{{.Net.State}}"><span class="ico">{{if eq .Net.State "online"}}✓{{else}}✕{{end}}</span> {{.Net.Detail}}</li>
+  </ul>
+  <p class="muted small">If an app is up here but won't open for you, the problem is probably on your side: try another network, or restart the app on your device. Your address: <code>{{.ClientIP}}</code></p>
+</section>
+{{end}}
+
+<section class="card gap">
+  <table class="list statustable">
+    <thead><tr><th>App</th><th>Now</th><th class="num">24 h</th><th class="num hide-sm">7 days</th><th class="num hide-sm">30 days</th>{{if not $.Public}}<th class="hide-sm">From you</th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr>
+        <td><b>{{.Name}}</b>{{if not $.Public}}{{if $.Me.IsAdmin}}<div class="small"><a href="/admin/apps/{{.ID}}/history">History →</a></div>{{end}}{{end}}</td>
+        <td class="nowrap"><span class="dot {{.State}}"></span> {{.Label}}{{with .Since}}<div class="muted small">since {{.}}</div>{{end}}{{if and (not $.Public) .Detail}}{{if or (eq .State "down") (eq .State "degraded")}}<div class="muted small">{{.Detail}}</div>{{end}}{{end}}</td>
+        <td class="num">{{.Day}}</td><td class="num hide-sm">{{.Week}}</td><td class="num hide-sm">{{.Month}}</td>
+        {{if not $.Public}}<td class="hide-sm"><span class="reach muted small" data-url="{{.URL}}">checking…</span></td>{{end}}
+      </tr>
+    {{else}}
+      <tr><td colspan="7" class="muted">{{if .Public}}No apps are on the public status page.{{else}}No apps are shared with you yet.{{end}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  <p class="muted small">Uptime counts only time when Postern was checking. Planned maintenance doesn't count as an outage.</p>
+</section>
+
+{{if not .Public}}
+<script>
+(function () {
+  var t0 = performance.now();
+  fetch('/healthz', { cache: 'no-store' }).then(function () {
+    document.getElementById('pms').textContent = '(' + Math.round(performance.now() - t0) + ' ms)';
+  }).catch(function () {
+    var li = document.getElementById('chk-postern'); li.querySelector('.ico').textContent = '✕';
+    li.lastChild.textContent = ' Postern stopped answering. Check your connection.';
+  });
+  // Can this device open each app? (The browser can't read the answer, only whether one came.)
+  document.querySelectorAll('.reach').forEach(function (el) {
+    var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 6000);
+    fetch(el.dataset.url, { mode: 'no-cors', cache: 'no-store', signal: ctl.signal }).then(function () {
+      el.textContent = '✓ reachable'; el.classList.remove('muted');
+    }).catch(function () {
+      el.textContent = '✕ not reachable from here'; el.classList.remove('muted'); el.classList.add('bad');
+    }).finally(function () { clearTimeout(timer); });
+  });
+})();
+</script>
+{{end}}
+{{end}}

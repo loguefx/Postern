@@ -1,0 +1,36 @@
+{{define "title"}}Announcements · Postern{{end}}
+{{define "content"}}
+<div class="cols">
+  <section>
+    <h1>Announcements</h1>
+    <p class="muted">A banner on people's home page, like "New app: Immich for photos". People can close it once they've read it.</p>
+    <table class="list">
+      <thead><tr><th>Message</th><th>Who sees it</th><th>Until</th><th></th></tr></thead>
+      <tbody>
+      {{range .Rows}}
+        <tr{{if not .Live}} class="muted"{{end}}>
+          <td><span class="banner-dot {{.Level}}"></span> {{.Text}}</td>
+          <td class="small">{{if .GroupNames}}{{join .GroupNames ", "}}{{else}}Everyone{{end}}</td>
+          <td class="small nowrap">{{if .Until.IsZero}}Until removed{{else if .Live}}{{when .Until}}{{else}}Ended{{end}}</td>
+          <td class="actions"><form method="post" action="/admin/settings/announcements/{{.ID}}/delete"><button class="small link">Remove</button></form></td>
+        </tr>
+      {{else}}
+        <tr><td colspan="4" class="muted">No announcements.</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </section>
+  <section class="card">
+    <h2>New announcement</h2>
+    <form method="post" action="/admin/settings/announcements">
+      <label>Message<textarea name="text" rows="3" maxlength="500" required placeholder="New app: Immich for photos. Find it on your home page."></textarea></label>
+      <label>Style<select name="level"><option value="info">News</option><option value="good">Good news</option><option value="warn">Heads up</option></select></label>
+      <label>Show for<select name="days"><option value="0">Until I remove it</option><option value="1">1 day</option><option value="3">3 days</option><option value="7" selected>1 week</option><option value="30">1 month</option></select></label>
+      <fieldset><legend>Who sees it <span class="muted">(none ticked = everyone)</span></legend>
+        {{range .Groups}}<label class="check"><input type="checkbox" name="group" value="{{.ID}}"> {{.DisplayName}}</label>{{end}}
+      </fieldset>
+      <button class="primary">Post</button>
+    </form>
+  </section>
+</div>
+{{end}}

@@ -17,7 +17,35 @@ type Config struct {
 	Directory Directory `yaml:"directory"`
 	LDAPProxy LDAPProxy `yaml:"ldap_proxy"`
 	Firewall  Firewall  `yaml:"firewall"`
+	DNS       DNS       `yaml:"dns"`
+	Actions   Actions   `yaml:"actions"`
+	SSH       SSH       `yaml:"ssh"`
 }
+
+// SSH serves git clone and push over SSH, signed in with keys people add on their Account page.
+type SSH struct {
+	Enabled *bool  `yaml:"enabled"` // default true
+	Listen  string `yaml:"listen"`  // default ":2222"
+}
+
+func (s SSH) On() bool { return s.Enabled == nil || *s.Enabled }
+
+// Actions runs the CI workflows in .github/workflows of hosted repositories.
+type Actions struct {
+	// Executor: "auto" (Docker if installed, else off), "docker", "shell"
+	// (runs steps directly on this machine; only for repositories you trust) or "off".
+	Executor string `yaml:"executor"`
+}
+
+// DNS is Postern's name server for the network. Point your router's DHCP
+// "DNS server" at Postern to see which sites each device looks up.
+type DNS struct {
+	Enabled  *bool  `yaml:"enabled"`   // default true
+	Listen   string `yaml:"listen"`    // default ":53"
+	KeepDays int    `yaml:"keep_days"` // how long to keep lookup history (default 30)
+}
+
+func (d DNS) On() bool { return d.Enabled == nil || *d.Enabled }
 
 type Server struct {
 	Listen  string `yaml:"listen"`
@@ -72,6 +100,15 @@ func Load(path string) (*Config, error) {
 	}
 	if c.Directory.AdminUser == "" {
 		c.Directory.AdminUser = "admin"
+	}
+	if c.SSH.Listen == "" {
+		c.SSH.Listen = ":2222"
+	}
+	if c.DNS.Listen == "" {
+		c.DNS.Listen = ":53"
+	}
+	if c.DNS.KeepDays <= 0 {
+		c.DNS.KeepDays = 30
 	}
 	if c.LDAPProxy.Listen == "" {
 		c.LDAPProxy.Listen = ":3890"

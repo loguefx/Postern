@@ -1,0 +1,66 @@
+{{define "title"}}Set up Traffic · Postern{{end}}
+{{define "content"}}
+<p><a href="/admin/traffic">← Traffic</a></p>
+<h1>Point your network at Postern</h1>
+<p class="muted">Your router tells every device which DNS server to ask for names. Change that one setting to Postern and you'll see every device's lookups, with nothing to install on them.</p>
+
+<div class="cols">
+<section class="card">
+<ol class="steps">
+  <li>
+    <h3>Postern's DNS is running</h3>
+    {{if not .On}}<p class="bad">It's turned off in postern.yaml. Set <code>dns: enabled: true</code> and restart Postern.</p>
+    {{else if .Status.Listening}}<p><span class="dot up"></span> Yes, answering on <b>{{.Status.Addr}}</b>.</p>
+    {{else if .Status.Err}}<p class="bad">{{.Status.Err}}</p>
+    {{else}}<p class="muted">Starting…</p>{{end}}
+  </li>
+  <li>
+    <h3>Give devices Postern as their DNS server</h3>
+    <p class="where">Your router's admin page → <b>LAN</b> or <b>DHCP</b> settings</p>
+    <p>Set <b>DNS server</b> (sometimes "Primary DNS") to:</p>
+    <div class="copyrow"><code id="dnsaddr" class="bigcode">{{.Addr}}</code><button type="button" class="small" data-copy="dnsaddr">Copy</button></div>
+    <p class="muted small">Leave the second DNS server <b>empty</b>. If you add one, devices will sometimes skip Postern and you'll miss lookups.
+      If there's a setting for the router's <i>own</i> DNS ("WAN DNS"), leave that alone. Change the one handed to devices.</p>
+    <details>
+      <summary>Where is it on my router?</summary>
+      <ul class="small">
+        <li><b>UniFi:</b> Settings → Networks → your network → DHCP → DNS Server: Manual.</li>
+        <li><b>OPNsense / pfSense:</b> Services → DHCPv4 → LAN → DNS servers.</li>
+        <li><b>ASUS:</b> LAN → DHCP Server → DNS Server 1.</li>
+        <li><b>TP-Link / Netgear:</b> Advanced → Network → DHCP Server → Primary DNS.</li>
+        <li><b>Internet-provider routers that don't allow it:</b> set the DNS server on each device instead (Wi-Fi settings → DNS → Manual), or turn off the router's DHCP and let a box that allows it hand out addresses.</li>
+      </ul>
+    </details>
+  </li>
+  <li>
+    <h3>Reconnect your devices</h3>
+    <p>Devices pick up the new setting when they reconnect. Turn Wi-Fi off and on, or wait a few hours and they'll do it on their own.</p>
+  </li>
+</ol>
+</section>
+
+<section class="card {{if .Seen}}highlight{{end}}">
+  <h2>Is it working?</h2>
+  {{if .Seen}}
+    <p class="testresult yes">Yes. This device is using Postern.</p>
+    <p class="muted small">It looked up <b>{{.Seen.Name}}</b> {{ago .Seen.T}}. Other devices will show up on the Traffic page as they reconnect.</p>
+    <p><a class="button primary" href="/admin/traffic">Go to Traffic</a></p>
+  {{else}}
+    <p class="testresult no">Not from this device yet.</p>
+    <p class="muted small">Postern hasn't seen any lookups from this device (<b>{{.MyIP}}</b>) in the last 15 minutes. Reconnect its Wi-Fi, then check again.</p>
+    <p><a class="button" href="/admin/traffic/setup">Check again</a></p>
+  {{end}}
+  <details class="gap">
+    <summary>Test it from a terminal <span class="muted">(advanced)</span></summary>
+    <p class="small">This asks Postern directly, without changing any settings:</p>
+    <pre class="cmds" id="testcmd">nslookup example.com {{.Addr}}</pre>
+    <button type="button" class="small" data-copy="testcmd">Copy</button>
+  </details>
+  <div class="note gap small">
+    <p><b>Some browsers skip it.</b> Chrome, Edge and Firefox can use "Secure DNS", which sends lookups straight to Google or Cloudflare.
+      To see those too, turn off <i>Use secure DNS</i> in the browser's privacy settings.</p>
+    <p><b>Privacy:</b> only admins can see Traffic. Lookups are kept for {{.KeepDays}} days and never leave this machine, except to the DNS servers that answer them.</p>
+  </div>
+</section>
+</div>
+{{end}}

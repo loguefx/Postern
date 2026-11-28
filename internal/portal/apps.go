@@ -221,6 +221,8 @@ func (s *Server) appPage(w http.ResponseWriter, r *http.Request, u *user) {
 		pass, _ := directory.BindSecret(s.cfg.SecretsDir(), a.ServiceLogin)
 		data["Steps"] = buildGuide(a.Kind, s.guideVars(v, a, pass))
 	}
+	data["Use"] = s.appUseFor(r.Context(), a.ID)
+	data["WidgetKinds"] = widgetKinds
 	s.render(w, r, u, http.StatusOK, "app.html", data)
 }
 
@@ -472,6 +474,7 @@ func (s *Server) appDelete(w http.ResponseWriter, r *http.Request, u *user) {
 		st.Apps = slices.DeleteFunc(st.Apps, func(x store.App) bool { return x.ID == a.ID })
 		return nil
 	})
+	s.launches.forget(a.ID)
 	if err := s.History.Remove(a.ID); err != nil {
 		log.Printf("history remove %s: %v", a.ID, err)
 	}

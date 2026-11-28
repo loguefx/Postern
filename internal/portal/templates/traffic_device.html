@@ -1,0 +1,50 @@
+{{define "title"}}{{.Who.Label}} · Traffic · Postern{{end}}
+{{define "content"}}
+<p><a href="/admin/traffic?days={{.Days}}">← Traffic</a></p>
+<div class="pagehead">
+  <div>
+    <h1>{{.Who.Label}}</h1>
+    <p class="muted">{{with .Who.Owner}}{{.}} · {{end}}{{.Who.IP}}{{with .Who.MAC}} · <a href="/admin/devices/{{.}}">Device settings</a>{{else}} · <a href="/admin/network">Not named yet</a>{{end}}</p>
+  </div>
+  <div class="headactions"><a class="button" href="/admin/traffic/live?device={{.Who.IP}}"><span class="pulse" aria-hidden="true"></span> Watch live</a></div>
+</div>
+
+{{template "periods" .}}
+
+<div class="tiles4">
+  <div class="stat"><span class="muted small">Lookups</span><span class="big">{{num .Sum.Total}}</span></div>
+  <div class="stat"><span class="muted small">Blocked</span><span class="big">{{num .Sum.Blocked}}</span><span class="muted small">{{pct .Sum.Blocked .Sum.Total}} of lookups</span></div>
+  <div class="stat"><span class="muted small">Sites</span><span class="big">{{len .Sum.Sites}}{{if ge (len .Sum.Sites) 50}}+{{end}}</span></div>
+  {{with .Data}}<div class="stat"><span class="muted small">Data used</span><span class="big">↓ {{.Down}}</span><span class="muted small">↑ {{.Up}} uploaded</span></div>{{end}}
+</div>
+
+{{template "lookupchart" .}}
+
+<div class="cols gap">
+  <section class="card">
+    <h2>Sites</h2>
+    {{template "sitelist" .}}
+    <details class="gap">
+      <summary>Every name it looked up <span class="muted">(advanced)</span></summary>
+      <table class="list small">
+        <thead><tr><th>Name</th><th class="qty">Lookups</th></tr></thead>
+        <tbody>{{range .Sum.Names}}<tr><td class="mono">{{.Name}}{{if .Blocked}} <span class="chip bad">blocked</span>{{end}}</td><td class="qty">{{num .Total}}</td></tr>{{end}}</tbody>
+      </table>
+    </details>
+  </section>
+  <section class="card">
+    <h2>Latest lookups</h2>
+    <div class="tablebox tall"><table class="list small">
+      <thead><tr><th>Time</th><th>Name</th><th>Result</th></tr></thead>
+      <tbody>
+      {{range .Recent}}
+        <tr{{if .Blocked}} class="blockedrow"{{end}}><td class="nowrap mono">{{clock .T}}</td><td class="mono wrapname">{{.Name}} <span class="muted">{{.Type}}</span></td>
+          <td>{{if .Blocked}}<span class="chip bad" title="{{.BlockedBy}}">blocked</span>{{else if .Local}}<span class="muted">home name</span>{{else if .Cached}}<span class="muted">memory</span>{{else if eq .Result "ok"}}<span class="muted">{{.Ms}} ms</span>{{else}}<span class="chip warn">{{.Result}}</span>{{end}}</td></tr>
+      {{else}}
+        <tr><td colspan="3" class="muted">No lookups since Postern started.</td></tr>
+      {{end}}
+      </tbody>
+    </table></div>
+  </section>
+</div>
+{{end}}

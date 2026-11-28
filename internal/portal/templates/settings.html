@@ -1,0 +1,44 @@
+{{define "title"}}Settings · Postern{{end}}
+{{define "content"}}
+<h1>Settings</h1>
+<section class="card" id="features">
+  <h2>Features</h2>
+  <p class="muted small">Turn on the parts of Postern you want. Anything off stays out of the menus and doesn't change your network.</p>
+  <form method="post" action="/admin/settings/features" class="featurerow">
+    <input type="hidden" name="vlans" value="{{if .Features.VLANs}}0{{else}}1{{end}}">
+    <button class="switch{{if .Features.VLANs}} on{{end}}" role="switch" aria-checked="{{if .Features.VLANs}}true{{else}}false{{end}}" aria-label="VLANs"><i></i></button>
+    <div><b>VLANs (separate networks)</b>
+      <div class="muted small">Split your network into separate networks like IoT and Guests on the Network map: drag devices between them and choose which networks can reach which. Leave it off if you have one network; the map still shows all your devices.</div></div>
+  </form>
+</section>
+
+<h2 class="gap">Notifications</h2>
+<p class="muted">Get a push on your phone (with <a href="https://ntfy.sh" rel="noopener">ntfy</a>) and emails when things happen. People get emails about their own issues, pull requests and workflows, and can turn them off on their Account page.</p>
+<form method="post" action="/admin/settings/notifications">
+<div class="cols">
+  <section class="card">
+    <h2>Phone push (ntfy)</h2>
+    <label>Topic address<input name="ntfy_url" value="{{.N.NtfyURL}}" placeholder="https://ntfy.sh/pick-a-long-random-name" spellcheck="false">
+      <small class="muted">Install the ntfy app, subscribe to the same topic, and paste its address here. Anyone who knows a public topic's name can read it, so make it long and random, or use your own ntfy server.</small></label>
+    <label>Access token <span class="muted">(optional)</span><input name="ntfy_token" type="password" autocomplete="new-password" placeholder="{{if .N.NtfyToken}}saved, leave empty to keep{{else}}tk_…{{end}}"></label>
+    {{if .N.NtfyToken}}<label class="check"><input type="checkbox" name="ntfy_token_clear" value="1"> Forget the saved token</label>{{end}}
+
+    <h2 class="gap">Email</h2>
+    <label>Mail server<input name="smtp_host" value="{{.N.SMTPHost}}" placeholder="smtp.example.com" spellcheck="false"></label>
+    <label>Port<select name="smtp_port">
+      <option value="587"{{if or (eq .N.SMTPPort 587) (eq .N.SMTPPort 0)}} selected{{end}}>587 (STARTTLS, most common)</option>
+      <option value="465"{{if eq .N.SMTPPort 465}} selected{{end}}>465 (TLS)</option>
+      <option value="25"{{if eq .N.SMTPPort 25}} selected{{end}}>25 (local relay)</option></select></label>
+    <label>Username<input name="smtp_user" value="{{.N.SMTPUser}}" autocomplete="off"></label>
+    <label>Password<input name="smtp_pass" type="password" autocomplete="new-password" placeholder="{{if .N.SMTPPass}}saved, leave empty to keep{{end}}"></label>
+    <label>Send from<input name="from" value="{{.N.From}}" placeholder="Postern &lt;postern@example.com&gt;"></label>
+  </section>
+  <section class="card">
+    <h2>Tell me when…</h2>
+    {{range .Kinds}}<label class="check"><input type="checkbox" name="on" value="{{.ID}}"{{if $.N.Enabled .ID}} checked{{end}}> {{.Label}}</label>{{end}}
+    <div class="actions left gap"><button class="primary">Save</button></div>
+  </section>
+</div>
+</form>
+<form method="post" action="/admin/settings/notifications/test" class="gap"><button>Send a test notification</button></form>
+{{end}}

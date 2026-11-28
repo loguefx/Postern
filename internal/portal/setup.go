@@ -105,5 +105,5 @@ func (s *Server) setupSubmit(w http.ResponseWriter, r *http.Request) {
 	s.setupDone.Store(true)
 	log.Printf("setup complete: %s is the first admin (from %s)", uid, r.RemoteAddr)
 	s.Sessions.Issue(w, r, uid)
-	done(w, r, "/admin/people", "You're all set. Add the people you share with, or send them an invite.")
+	done(w, r, "/admin/welcome", "Your account is ready. A few quick choices and you're done.")
 }

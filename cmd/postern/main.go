@@ -11,15 +11,20 @@ import (
 	"path/filepath"
 	"time"
 
+	"postern/internal/actions"
 	"postern/internal/auth"
 	"postern/internal/config"
 	"postern/internal/directory"
+	"postern/internal/dns"
 	"postern/internal/firewall"
 	"postern/internal/health"
 	"postern/internal/history"
 	"postern/internal/invite"
+	"postern/internal/keys"
 	"postern/internal/ldapproxy"
 	"postern/internal/portal"
+	"postern/internal/repos"
+	"postern/internal/sshgit"
 	"postern/internal/store"
 )
 
@@ -91,6 +96,13 @@ func main() {
 		smp := history.Sample{T: s.Checked.Unix(), S: string(s.State), Ms: s.Latency.Milliseconds(), Code: s.Code}
 		if s.State == health.Down || s.State == health.Degraded {
 			smp.Note = s.Detail
+			// Planned maintenance: down on purpose, not an outage.
+			if v := st.View(); v.InMaintenance(id, s.Checked) != nil {
+				smp.S, smp.Note = history.Maint, "Planned maintenance"
+				if m := v.InMaintenance(id, s.Checked); m.Note != "" {
+					smp.Note += ": " + m.Note
+				}
+			}
 		}
 		if err := hist.Append(id, smp); err != nil {
 			log.Printf("history: %v", err)
@@ -108,14 +120,104 @@ func main() {
 		go firewall.Discover(ctx, st, lan, 5*time.Minute)
 	}
 
+	code, err := repos.Open(filepath.Join(cfg.Server.DataDir, "repos"))
+	if err != nil {
+		log.Fatalf("repos: %v", err)
+	}
+	if !code.Available() {
+		log.Printf("repos: git not found; the Code section will be read-only until it's installed")
+	}
+
+	// DNS: the network's name server, and a record of what each device looked up.
+	dnsAct, err := dns.OpenActivity(filepath.Join(cfg.Server.DataDir, "dns"), time.Duration(cfg.DNS.KeepDays)*24*time.Hour)
+	if err != nil {
+		log.Fatalf("dns: %v", err)
+	}
+	dnsLists, err := dns.OpenLists(filepath.Join(cfg.Server.DataDir, "dns", "lists"))
+	if err != nil {
+		log.Fatalf("dns: %v", err)
+	}
+	var onQuery func(dns.Query) // set once the portal exists
+	dnsSrv := &dns.Server{Listen: cfg.DNS.Listen, OnQuery: func(q dns.Query) {
+		dnsAct.Record(q)
+		if onQuery != nil {
+			onQuery(q)
+		}
+	}}
+	dnsSrv.SetRules(st.View().DNS.Upstreams, st.View().DNS.Blocked) // the full rules follow once the portal starts
+	if cfg.DNS.On() {
+		go func() {
+			if err := dnsSrv.ListenAndServe(ctx); err != nil {
+				log.Printf("dns: %v", err)
+			}
+		}()
+		go func() {
+			for t := time.NewTicker(30 * time.Second); ; <-t.C {
+				if err := dnsAct.Flush(); err != nil {
+					log.Printf("dns: save: %v", err)
+				}
+				dnsAct.Prune(time.Now())
+			}
+		}()
+	}
+
+	code.EnsureHooks(ctx) // branch protection for repositories made before it existed
+	gitKeys, err := keys.Open(filepath.Join(cfg.Server.DataDir, "keys.json"))
+	if err != nil {
+		log.Fatalf("keys: %v", err)
+	}
+	var sshSrv *sshgit.Server
+	if cfg.SSH.On() && code.Available() {
+		sshSrv = &sshgit.Server{Listen: cfg.SSH.Listen, HostKey: filepath.Join(cfg.Server.DataDir, "ssh_host_ed25519"), Keys: gitKeys, Repos: code}
+	}
+
+	usage, err := firewall.OpenUsage(filepath.Join(cfg.Server.DataDir, "bandwidth"), 90*24*time.Hour)
+	if err != nil {
+		log.Fatalf("bandwidth: %v", err)
+	}
+
+	runner := actions.New(code, cfg.Actions.Executor)
+	if p := runner.Problem(); p != "" {
+		log.Printf("actions: %s", p)
+	} else {
+		log.Printf("actions: running workflows with %s", runner.Executor)
+	}
+	runner.Start(ctx)
+
 	srv, err := portal.New(cfg, portal.Deps{
 		Dir: dir, Pw: pw, Sessions: auth.New(key, 7*24*time.Hour), Invites: invites, Store: st,
-		Health: checker, History: hist, Activity: activity, Identities: firewall.NewIdentities(), LAN: lan, Self: self,
+		Health: checker, History: hist, Activity: activity, Identities: firewall.NewIdentities(),
+		Repos: code, Actions: runner, Keys: gitKeys, SSH: sshSrv, DNS: dnsSrv, DNSLists: dnsLists, Usage: usage, DNSActivity: dnsAct, LAN: lan, Self: self,
 	})
 	if err != nil {
 		log.Fatalf("portal: %v", err)
 	}
+	onQuery = srv.DNSQuery
+	firewall.OnNewDevice = srv.NewDevice
+	go srv.RunDNSRules(ctx)
 	go srv.RunEnforcer(ctx)
+	go srv.RunMirrors(ctx)
+	go srv.RunBackups(ctx)
+	go srv.RunNetCheck(ctx)
+	go srv.RunVendors(ctx)
+	go srv.RunGames(ctx)
+	go srv.RunExpiry(ctx)
+	go srv.RunExposure(ctx)
+	go srv.RunSpeedTests(ctx)
+	go srv.RunAgentWatch(ctx)
+	go srv.RunWeeklyReport(ctx)
+	go srv.RunLaunchSaver(ctx.Done())
+	if sshSrv != nil {
+		sshSrv.Authorize, sshSrv.AfterPush = srv.SSHAuthorize, srv.SSHAfterPush
+	}
+	runner.OnFinish = srv.RunFinished
+	if sshSrv != nil {
+		go func() {
+			if err := sshSrv.ListenAndServe(ctx); err != nil {
+				log.Printf("ssh: %v (git over SSH is off; HTTPS still works)", err)
+			}
+		}()
+	}
 
 	mode := "preview (rules are shown, not applied)"
 	if cfg.Firewall.Enforce {

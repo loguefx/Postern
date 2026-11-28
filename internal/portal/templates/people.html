@@ -1,8 +1,8 @@
-{{define "title"}}People · Postern{{end}}
+{{define "title"}}Users · Postern{{end}}
 {{define "content"}}
 <div class="cols">
   <section>
-    <h1>People</h1>
+    <h1>Users</h1>
     <table class="list">
       <thead><tr><th>Name</th><th>Groups</th></tr></thead>
       <tbody>
@@ -17,7 +17,7 @@
     </table>
   </section>
   <section class="card">
-    <h2>Add a person</h2>
+    <h2>Add a user</h2>
     <form method="post" action="/admin/people">
       <label>Username<input name="username" required pattern="[a-z0-9][a-z0-9._\-]{1,31}" autocapitalize="none" placeholder="sean">
         <small class="muted">Lowercase letters, numbers, dot, dash, underscore</small></label>
@@ -27,7 +27,7 @@
       {{if .Groups}}<fieldset><legend>Groups</legend>
         {{range .Groups}}<label class="check"><input type="checkbox" name="group" value="{{.ID}}"> {{.DisplayName}}</label>{{end}}
       </fieldset>{{end}}
-      <button class="primary">Add person</button>
+      <button class="primary">Add user</button>
     </form>
     <p class="muted small">Or <a href="/admin/invites">send an invite link</a> and let them choose their own password.</p>
   </section>

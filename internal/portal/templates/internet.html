@@ -1,0 +1,53 @@
+{{define "title"}}Internet · Postern{{end}}
+{{define "content"}}
+<div class="pagehead2">
+  <div class="grow"><h1>Your internet line</h1>
+    <p class="muted">Speed tests against Cloudflare's speed servers, and every time the internet stopped answering. Use it to tell a problem at home apart from one at your provider.</p></div>
+  <form method="post" action="/admin/internet/test"><button class="primary"{{if .Running}} disabled{{end}}>{{if .Running}}Testing…{{else}}Test speed now{{end}}</button></form>
+</div>
+
+<div class="tiles4">
+  <div class="stat"><span class="big">{{with .Last}}{{.Down}}{{else}}–{{end}}</span><span class="muted small">Mbit/s down{{with .Last}}, {{ago .At}}{{end}}</span></div>
+  <div class="stat"><span class="big">{{with .Last}}{{.Up}}{{else}}–{{end}}</span><span class="muted small">Mbit/s up</span></div>
+  <div class="stat"><span class="big">{{with .Last}}{{.PingMs}} ms{{else}}–{{end}}</span><span class="muted small">ping{{with .Last}}{{if .Jitter}}, ±{{.Jitter}} ms{{end}}{{end}}</span></div>
+  <div class="stat"><span class="big">{{.Uptime}}</span><span class="muted small">online, last 30 days{{if ne .DownFor "0 s"}} ({{.DownFor}} down){{end}}</span></div>
+</div>
+
+<section class="card gap">
+  <h2>Speed, last 30 days</h2>
+  {{if .Chart}}<div class="speedchart">{{.Chart}}</div>
+  <div class="legend"><span><i class="key speeddown"></i> Download (avg {{.AvgDown}})</span><span><i class="key speedup"></i> Upload (avg {{.AvgUp}})</span></div>
+  {{else}}<p class="muted">No tests yet. The first one runs a few minutes after Postern starts.</p>{{end}}
+  {{with .Tests}}
+  <details class="gap"><summary>Show as a table</summary>
+    <div class="tablebox"><table class="list"><thead><tr><th>When</th><th class="num">Down</th><th class="num">Up</th><th class="num">Ping</th></tr></thead><tbody>
+    {{range .}}<tr><td>{{when .At}}{{if .Manual}} <span class="muted small">(by hand)</span>{{end}}</td>{{if .Err}}<td colspan="3" class="muted small">{{.Err}}</td>{{else}}<td class="num">{{.Down}}</td><td class="num">{{.Up}}</td><td class="num">{{.PingMs}} ms</td>{{end}}</tr>{{end}}
+    </tbody></table></div>
+  </details>
+  {{end}}
+  <form method="post" action="/admin/internet/settings" class="inline-fields gap">
+    <label>Test automatically<select name="hours">
+      {{$h := .EveryHours}}{{$off := .Watch.SpeedOff}}
+      <option value="1"{{if and (not $off) (eq $h 1)}} selected{{end}}>every hour</option>
+      <option value="3"{{if and (not $off) (eq $h 3)}} selected{{end}}>every 3 hours</option>
+      <option value="6"{{if and (not $off) (eq $h 6)}} selected{{end}}>every 6 hours</option>
+      <option value="12"{{if and (not $off) (eq $h 12)}} selected{{end}}>every 12 hours</option>
+      <option value="24"{{if and (not $off) (eq $h 24)}} selected{{end}}>once a day</option>
+      <option value="0"{{if $off}} selected{{end}}>never (only when I click)</option></select></label>
+    <button class="small">Save</button>
+    <span class="muted small">Each test uses about 35 MB.</span>
+  </form>
+</section>
+
+<section class="card gap">
+  <h2>When the internet was down</h2>
+  <p class="muted small">Postern checks every 20 seconds. <b>Internet provider</b>: your router answered but the internet didn't. <b>Router or cable</b>: Postern couldn't reach your router either. You get a notification when it comes back (it can't reach your phone while it's down).</p>
+  <table class="list">
+    <thead><tr><th>When</th><th>How long</th><th>Where</th></tr></thead>
+    <tbody>
+    {{range .Outages}}<tr{{if .Ongoing}} class="ongoing"{{end}}><td>{{.When}}{{if .Ongoing}} <span class="chip bad">now</span>{{end}}</td><td class="nowrap">{{.Lasted}}</td><td>{{.Kind}}</td></tr>
+    {{else}}<tr><td colspan="3">✓ No outages recorded.</td></tr>{{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}

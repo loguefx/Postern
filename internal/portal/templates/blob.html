@@ -1,0 +1,44 @@
+{{define "title"}}{{.File}} · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$r := .R}}
+{{template "repohead" .}}
+<div class="toolbar">
+  {{template "branchpicker" .}}
+  <nav class="crumbs" aria-label="Path">
+    <a href="/code/{{$r.Repo.Name}}{{$r.Q}}">{{$r.Repo.Name}}</a>
+    {{range .Crumbs}}<span>/</span><a href="{{$r.Link "tree" .Path}}">{{.Name}}</a>{{end}}
+  </nav>
+</div>
+
+{{with .Last}}
+<div class="card flush lastcommit">
+  <div class="avatar" aria-hidden="true">{{initial .Author}}</div>
+  <div class="grow"><a class="subject" href="/code/{{$r.Repo.Name}}/commit/{{.Hash}}">{{.Subject}}</a>
+    <div class="muted small">{{.Author}} committed {{ago .When}}</div></div>
+  <a class="sha" href="/code/{{$r.Repo.Name}}/commit/{{.Hash}}" title="{{.Hash}}">{{.Short}}</a>
+</div>
+{{end}}
+
+<div class="card flush gap">
+  <div class="filehead">
+    <span><b>{{.File}}</b> <span class="muted small">{{size .Size}}{{with .Lines}} · {{len .}} lines{{end}}</span></span>
+    <span class="fileactions">
+      <a class="button small" href="/code/{{$r.Repo.Name}}/commits?ref={{$r.Ref}}&amp;path={{.File}}">History</a>
+      <a class="button small" href="{{.Raw}}">Raw</a>
+      {{if .Editable}}
+      <a class="button small primary" href="{{$r.Link "edit" .File}}">Edit</a>
+      <form method="post" action="{{$r.Link "delete" .File}}" data-confirm="Delete {{.File}}? This makes a commit on {{$r.Ref}}.">
+        <input type="hidden" name="base" value="{{$r.SHA}}"><button class="small danger">Delete</button></form>
+      {{end}}
+    </span>
+  </div>
+  {{if .TooBig}}<p class="diffnote">This file is too big to show here. <a href="{{.Raw}}">Download it</a>.</p>
+  {{else if .Image}}<div class="imgview"><img src="{{.Raw}}" alt="{{.File}}"></div>
+  {{else if .Binary}}<p class="diffnote">Binary file. <a href="{{.Raw}}">Download it</a>.</p>
+  {{else}}
+  <div class="scroll"><table class="code">
+    {{range $i, $l := .Lines}}{{$n := add $i 1}}<tr id="L{{$n}}"><td class="ln"><a href="#L{{$n}}">{{$n}}</a></td><td class="code">{{$l}}</td></tr>
+    {{end}}
+  </table></div>
+  {{end}}
+</div>
+{{end}}

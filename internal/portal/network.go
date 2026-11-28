@@ -16,12 +16,14 @@ import (
 )
 
 type deviceRow struct {
-	Device     store.Device
-	Category   string
-	Policy     store.Policy
-	Owner      string // display name
-	SignedIn   string // person signed in to Postern from it recently
-	SignedInAt time.Time
+	Device      store.Device
+	Category    string
+	Policy      store.Policy
+	Owner       string // display name
+	SignedIn    string // person signed in to Postern from it recently
+	SignedInAt  time.Time
+	Restricted  string // "Paused", "Bedtime (Kids)"
+	PausedUntil time.Time
 }
 
 type categoryRow struct {
@@ -50,6 +52,12 @@ func (s *Server) networkPage(w http.ResponseWriter, r *http.Request, u *user) {
 		if who, at, ok := s.Identities.Lookup(d.IP); ok {
 			row.SignedIn, row.SignedInAt = orID(names[who], who), at
 		}
+		user := d.Owner
+		if user == "" {
+			user, _, _ = s.Identities.Lookup(d.IP)
+		}
+		row.Restricted = st.Restriction(d, user, time.Now())
+		row.PausedUntil = d.PausedUntil
 		counts[d.Category]++
 		rows = append(rows, row)
 	}
@@ -185,7 +193,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request, u *user) {
 	st := s.Store.View()
 	s.render(w, r, u, http.StatusOK, "device.html", map[string]any{
 		"Device": d, "Categories": st.Categories, "People": people, "Access": access,
-		"Policy": st.PolicyFor(d),
+		"Policy": st.PolicyFor(d), "PausedNow": d.PausedUntil.After(time.Now()), "PausedForever": d.PausedUntil.Equal(store.Forever),
 	})
 }
 
@@ -239,7 +247,7 @@ func (s *Server) plan(ctx context.Context, v *dirView) firewall.Plan {
 	return firewall.Compile(ctx, firewall.Input{
 		LAN: s.LAN, Self: s.Self, State: s.Store.View(),
 		GroupNames: v.names(), Members: v.members(), AdminGroup: v.Admins,
-		Identity: s.Identities.Lookup,
+		Identity: s.Identities.Lookup, Now: time.Now(),
 	})
 }
 
@@ -254,8 +262,47 @@ func (s *Server) firewallPage(w http.ResponseWriter, r *http.Request, u *user) {
 	last := s.lastApply
 	s.fwMu.Unlock()
 	s.render(w, r, u, http.StatusOK, "firewall.html", map[string]any{
-		"Plan": p, "Enforce": s.cfg.Firewall.Enforce, "Last": last,
+		"Plan": p, "Enforce": s.cfg.Firewall.Enforce, "Last": last, "Groups": groupRules(p.Rules),
+		"Mode": s.Store.View().Setup.Mode,
 	})
+}
+
+// ruleGroup is a set of firewall rules that come from one place in Postern.
+type ruleGroup struct {
+	ID, Title, Blurb, Link, LinkText string
+	Rules                            []firewall.Rule
+}
+
+// groupRules sorts the rules by where they're set, so each group can say
+// what it does and link to the page that changes it.
+func groupRules(rules []firewall.Rule) []ruleGroup {
+	groups := []ruleGroup{
+		{ID: "basics", Title: "Always on", Blurb: "Safety rules every gateway needs."},
+		{ID: "devices", Title: "Paused and restricted devices", Blurb: "From device categories, pauses and bedtimes.", Link: "/admin/network", LinkText: "Devices"},
+		{ID: "limits", Title: "Devices limited to chosen devices", Blurb: "From \"Limit what it can see\" on a device.", Link: "/admin/network/map", LinkText: "Network map"},
+		{ID: "networks", Title: "Between networks (VLANs)", Blurb: "Which networks can reach which.", Link: "/admin/network/map", LinkText: "Network map"},
+		{ID: "apps", Title: "Who can use each app", Blurb: "Only devices of people allowed to use an app can reach it.", Link: "/admin/apps", LinkText: "Apps"},
+	}
+	idx := map[string]int{}
+	for i, g := range groups {
+		idx[g.ID] = i
+	}
+	for _, r := range rules {
+		kind := "basics"
+		switch {
+		case strings.Contains(r.Nft, "dport"):
+			kind = "apps"
+		case strings.Contains(r.Nft, ": chosen devices") || strings.Contains(r.Nft, ": nothing else at home"):
+			kind = "limits"
+		case strings.Contains(r.Nft, "@zone_"):
+			kind = "networks"
+		case strings.Contains(r.Nft, "Paused or bedtime") || strings.Contains(r.Nft, "Blocked devices") ||
+			strings.Contains(r.Nft, "Internet-only") || strings.Contains(r.Nft, "Home-network-only"):
+			kind = "devices"
+		}
+		groups[idx[kind]].Rules = append(groups[idx[kind]].Rules, r)
+	}
+	return groups
 }
 
 // RunEnforcer applies the compiled rules whenever they change (gateway mode only).
@@ -283,6 +330,11 @@ func (s *Server) RunEnforcer(ctx context.Context) {
 				s.fwMu.Lock()
 				s.lastApply = res
 				s.fwMu.Unlock()
+			}
+			if s.Usage != nil {
+				if c, err := firewall.Counters(ctx); err == nil {
+					s.Usage.Add(time.Now(), c)
+				}
 			}
 		}
 		select {

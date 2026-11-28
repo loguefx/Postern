@@ -27,7 +27,12 @@ services:
       - ./postern.yaml:/etc/postern/postern.yaml:ro
       - postern-data:/data
       - /etc/localtime:/etc/localtime:ro   # show times in your time zone
+      # Actions: let Postern start job containers with this machine's Docker.
+      # Anyone who can push a workflow can then run containers here.
+      # - /var/run/docker.sock:/var/run/docker.sock
     command: ["-config", "/etc/postern/postern.yaml"]
+    # DNS on port 53 needs this when Postern doesn't run as root.
+    cap_add: [NET_BIND_SERVICE]
     # Gateway mode only (Postern on the box that routes your network):
     # cap_add: [NET_ADMIN]
 

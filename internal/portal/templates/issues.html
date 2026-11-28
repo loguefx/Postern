@@ -1,0 +1,49 @@
+{{define "title"}}{{if .PRs}}Pull requests{{else}}Issues{{end}} · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$r := .R}}{{$l := .L}}{{$kind := "issues"}}{{if .PRs}}{{$kind = "pulls"}}{{end}}
+{{template "repohead" .}}
+<div class="toolbar">
+  <form method="get" class="searchform">
+    <input type="hidden" name="state" value="{{$l.State}}">
+    {{with $l.Label}}<input type="hidden" name="label" value="{{.}}">{{end}}
+    <input type="search" name="q" value="{{$l.Q}}" placeholder="Search {{if .PRs}}pull requests{{else}}issues{{end}}" aria-label="Search">
+  </form>
+  {{with $l.Labels}}
+  <details class="labelpick">
+    <summary class="button small">Label{{with $l.Label}}: {{.}}{{end}} ▾</summary>
+    <div class="card menu">
+      {{if $l.Label}}<a href="?state={{$l.State}}&amp;q={{$l.Q}}">Any label</a>{{end}}
+      {{range .}}<a href="?state={{$l.State}}&amp;q={{$l.Q}}&amp;label={{.}}">{{template "labels" (list .)}}</a>{{end}}
+    </div>
+  </details>
+  {{end}}
+  <div class="grow"></div>
+  {{if .PRs}}<a class="button primary" href="/code/{{$r.Repo.Name}}/pulls/new">New pull request</a>
+  {{else}}<a class="button primary" href="/code/{{$r.Repo.Name}}/issues/new">New issue</a>{{end}}
+</div>
+
+<div class="card flush">
+  <div class="listhead">
+    <a href="?state=open&amp;q={{$l.Q}}&amp;label={{$l.Label}}"{{if eq $l.State "open"}} aria-current="true"{{end}}><span class="iicon open">{{if .PRs}}⇢{{else}}◉{{end}}</span> {{$l.Open}} Open</a>
+    <a href="?state=closed&amp;q={{$l.Q}}&amp;label={{$l.Label}}"{{if eq $l.State "closed"}} aria-current="true"{{end}}><span class="iicon done">✓</span> {{$l.Closed}} Closed</a>
+  </div>
+  {{range $l.Items}}
+  <div class="issuerow">
+    {{template "issueicon" .}}
+    <div class="grow">
+      <a class="subject" href="/code/{{$r.Repo.Name}}/{{$kind}}/{{.Number}}">{{.Title}}</a> {{template "labels" .Labels}}
+      <div class="muted small">#{{.Number}} {{if eq .State "merged"}}merged {{ago .PR.MergedAt}}{{else}}opened {{ago .Created}}{{end}} by {{.AuthorName}}
+        {{with .PR}} · <code>{{.Head}}</code> → <code>{{.Base}}</code>{{end}}</div>
+    </div>
+    {{with .Comments}}<span class="muted small nowrap" title="{{.}} comments">💬 {{.}}</span>{{end}}
+  </div>
+  {{else}}
+  <div class="emptylist">
+    {{if or $l.Q $l.Label}}<p>Nothing matches.</p>
+    {{else if eq $l.State "open"}}
+      {{if .PRs}}<p><b>No open pull requests.</b></p><p class="muted small">Push a branch, then open a pull request to review and merge it.</p>
+      {{else}}<p><b>No open issues.</b></p><p class="muted small">Use issues to track bugs, ideas and to-dos.</p>{{end}}
+    {{else}}<p class="muted">Nothing closed yet.</p>{{end}}
+  </div>
+  {{end}}
+</div>
+{{end}}

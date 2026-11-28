@@ -1,0 +1,32 @@
+{{define "title"}}{{.C.Name}} rules · Postern{{end}}
+{{define "content"}}
+<p><a href="/admin/network">← Devices</a></p>
+<h1>{{.C.Name}}</h1>
+<p class="muted">Rules for the {{len .Devices}} device{{if ne (len .Devices) 1}}s{{end}} in this category{{with .Devices}}: {{range $i, $d := .}}{{if $i}}, {{end}}{{$d.Label}}{{end}}{{end}}. They also follow "{{.C.Policy.Label}}".</p>
+{{if .Active}}<p class="flash err">🌙 It's bedtime for {{.C.Name}} right now: these devices have no internet until {{.Bed.To}}.</p>{{end}}
+<form method="post" action="/admin/categories/{{.C.ID}}/rules">
+<div class="cols">
+  <section class="card">
+    <h2>Block these</h2>
+    <p class="muted small">Blocked for these devices only, any time of day.</p>
+    {{range .Groups}}<label class="check"><input type="checkbox" name="group" value="{{.ID}}"{{if index $.On .ID}} checked{{end}}> {{.Name}} <span class="muted small">({{len .Domains}} sites)</span></label>{{end}}
+    <label class="gap">Other sites <span class="muted">(one per line)</span><textarea name="custom" rows="4" class="mono" placeholder="example.com" spellcheck="false">{{.Custom}}</textarea></label>
+    <p class="muted small">For adult sites or gambling, turn on those <a href="/admin/traffic/settings#lists">block lists</a> (they apply to every device).</p>
+  </section>
+  <section class="card">
+    <h2>🌙 Bedtime</h2>
+    <p class="muted small">No internet during these hours. Your home network (printers, the TV's local apps) keeps working.</p>
+    <label class="check"><input type="checkbox" name="bedtime" value="1"{{if .HasBed}} checked{{end}}> Turn on bedtime</label>
+    <div class="timerow">
+      <label>From<input type="time" name="from" value="{{.Bed.From}}"></label>
+      <label>Until<input type="time" name="to" value="{{.Bed.To}}"></label>
+    </div>
+    <fieldset><legend>Nights it starts on</legend>
+      <div class="days">{{range $i, $n := .DayNames}}<label class="daychip"><input type="checkbox" name="day" value="{{$i}}"{{if or (index $.Days $i) (not $.Bed.Days)}} checked{{end}}><span>{{$n}}</span></label>{{end}}</div>
+      <small class="muted">Sun–Thu for school nights. A night that runs past midnight belongs to the day it starts.</small>
+    </fieldset>
+  </section>
+</div>
+<div class="actions left gap"><button class="primary">Save rules</button></div>
+</form>
+{{end}}

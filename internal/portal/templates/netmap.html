@@ -1,0 +1,67 @@
+{{define "title"}}Network map · Postern{{end}}
+{{define "content"}}
+<div class="pagehead2 maphead">
+  <div class="grow">
+    <h1>Network map</h1>
+    <p class="muted">{{if .VLANs}}Every network and which ones can reach each other. {{else}}Every device on your network. {{end}}Click anything to change it.</p>
+  </div>
+  <div class="headactions">
+    <button type="button" class="small" id="nm-viewbtn" aria-pressed="false">List view</button>
+    {{if .VLANs}}
+    <details class="labelpick newnet">
+      <summary class="button primary small">+ New network</summary>
+      <form method="post" action="/admin/network/zones" class="card menu right netform">
+        <label>Name<input name="name" required maxlength="30" placeholder="IoT, Guests, Kids…"></label>
+        <div class="timerow">
+          <label>VLAN <span class="muted">(optional)</span><input name="vlan" inputmode="numeric" placeholder="20"></label>
+          <label>Address range <span class="muted">(optional)</span><input name="subnet" placeholder="192.168.20.0/24"></label>
+        </div>
+        <label class="check"><input type="checkbox" name="isolated" value="1"> Keep its devices apart from each other (like guest Wi-Fi)</label>
+        <button class="primary">Create network</button>
+      </form>
+    </details>
+    {{else}}<a class="button small" href="/admin/settings#features">Set up VLANs</a>{{end}}
+  </div>
+</div>
+
+{{if and (not .Gateway) .VLANs}}
+<p class="flash preview"><b>Planning mode.</b> Postern isn't your network's gateway, so this map shows what <i>should</i> happen, but nothing is blocked yet. In gateway mode, Postern enforces it between separate networks (VLANs).</p>
+{{end}}
+
+<div id="nm-diagram">
+  <div class="nm-layout">
+    <div class="nm-canvas card flush">
+      <div class="nm-pop card" id="nm-pop" role="dialog" aria-label="Which networks can reach which" hidden></div>
+      <div class="nm-toast" id="nm-toast" role="status" aria-live="polite"></div>
+      <div class="nm-wrap" id="nm-wrap"><svg id="nm-svg" role="img" aria-label="Network diagram: the internet, the Postern gateway, and your networks with their devices"></svg></div>
+      <div class="nm-legend muted small" aria-hidden="true">
+        {{if .VLANs}}<span><i class="lg conn"></i> networks that can reach each other (arrow = direction)</span><span><i class="lg apart"></i> kept apart</span>{{end}}
+        <span><i class="lg reach"></i> the selected device can reach it</span><span><i class="lg seen"></i> only it can reach the selected device</span>
+        <span><i class="lg online"></i> online</span><span><b class="lgwarn">!</b> not on its network yet</span>
+      </div>
+    </div>
+    <aside class="nm-panel card" id="nm-panel" aria-live="polite"></aside>
+  </div>
+</div>
+
+<div id="nm-list" hidden>
+  <div class="card">
+    <h2>Every device, side by side</h2>
+    <p class="muted small">Row = the device trying to connect, column = the device it's reaching. Faded ✕ = planned but not enforced (same network segment, or planning mode).</p>
+    <div class="scroll"><table class="dgrid">
+      <thead><tr><th></th>{{range .AllDevices}}<th class="rot"><span>{{.Device.Label}}</span></th>{{end}}</tr></thead>
+      <tbody>
+      {{range $i, $a := .AllDevices}}
+        <tr><th>{{$a.Device.Label}} <span class="muted small">{{$a.ZoneName}}</span></th>
+          {{range $j, $b := $.AllDevices}}{{$r := index (index $.Vis.Reach $i) $j}}
+            <td>{{if eq $i $j}}<span class="dself">·</span>{{else if $r.Can}}<span class="dyes" title="{{$r.Why}}">✓</span>{{else}}<span class="dno{{if not $r.Enforced}} soft{{end}}" title="{{$r.Why}}">✕</span>{{end}}</td>
+          {{end}}</tr>
+      {{end}}
+      </tbody>
+    </table></div>
+  </div>
+</div>
+
+<script>window.NETMAP = {{.Map}};</script>
+<script src="/static/netmap.js"></script>
+{{end}}

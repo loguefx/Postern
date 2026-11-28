@@ -6,39 +6,74 @@
   <title>{{block "title" .}}Postern{{end}}</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
+  {{if eq .Section "code"}}<link rel="stylesheet" href="/static/code.css">{{end}}
+  {{if hasPrefix .Path "/admin/traffic"}}<link rel="stylesheet" href="/static/traffic.css">{{end}}
 </head>
 <body>
-  <header class="top">
+  <header class="topbar">
+  <div class="top">
     <a class="brand" href="/"><img src="/static/icon.svg" alt=""><span>Postern</span></a>
     {{with .Me}}
-    <nav>
+    <nav class="mainnav" aria-label="Main">
       <a href="/"{{if eq $.Section "home"}} aria-current="page"{{end}}>Home</a>
+      <a href="/code"{{if eq $.Section "code"}} aria-current="page"{{end}}>Code</a>
+      <a href="/status"{{if eq $.Section "status"}} aria-current="page"{{end}}>Status</a>
+      <a href="/requests"{{if eq $.Section "requests"}} aria-current="page"{{end}}>Requests</a>
       {{if .IsAdmin}}
-      <a href="/admin/people"{{if eq $.Section "people"}} aria-current="page"{{end}}>People</a>
+      <a href="/admin/people"{{if eq $.Section "people"}} aria-current="page"{{end}}>Users</a>
       <a href="/admin/apps"{{if eq $.Section "apps"}} aria-current="page"{{end}}>Apps</a>
       <a href="/admin/network"{{if eq $.Section "network"}} aria-current="page"{{end}}>Network</a>
+      <a href="/admin/settings"{{if eq $.Section "settings"}} aria-current="page"{{end}}>Settings</a>
       {{end}}
     </nav>
     <div class="me">
-      <span>{{.Name}}</span>
-      <form method="post" action="/logout"><button class="link">Sign out</button></form>
+      {{with $.Net}}<a class="netpill {{.State}}" id="netpill" href="{{if $.Me.IsAdmin}}/admin/firewall{{else}}#{{end}}" title="{{.Detail}}" aria-live="polite">
+        <i aria-hidden="true"></i><span>{{.Label}}</span></a>{{end}}
+      <a class="meacct" href="/account" title="Your account, access tokens and SSH keys"><span class="meavatar" aria-hidden="true">{{initial .Name}}</span>
+      <span class="mename">{{.Name}}</span></a>
+      <form method="post" action="/logout"><button class="ghost small">Sign out</button></form>
     </div>
     {{end}}
-  </header>
+  </div>
   {{if eq .Section "people"}}
-  <nav class="sub wrap" aria-label="People">
-    <a href="/admin/people"{{if eq .Path "/admin/people"}} aria-current="page"{{end}}>People</a>
+  <nav class="sub wrap" aria-label="Users">
+    <a href="/admin/people"{{if eq .Path "/admin/people"}} aria-current="page"{{end}}>Users</a>
     <a href="/admin/groups"{{if eq .Path "/admin/groups"}} aria-current="page"{{end}}>Groups</a>
     <a href="/admin/invites"{{if eq .Path "/admin/invites"}} aria-current="page"{{end}}>Invites</a>
     <span class="hint">Who has an account, and which apps they can use</span>
   </nav>
+  {{else if eq .Section "apps"}}
+  <nav class="sub wrap" aria-label="Apps">
+    <a href="/admin/apps"{{if appsTab .Path}} aria-current="page"{{end}}>Apps</a>
+    <a href="/admin/servers"{{if hasPrefix .Path "/admin/servers"}} aria-current="page"{{end}}>Servers</a>
+    <a href="/admin/apps/updates"{{if eq .Path "/admin/apps/updates"}} aria-current="page"{{end}}>Updates</a>
+    <a href="/admin/apps/maintenance"{{if eq .Path "/admin/apps/maintenance"}} aria-current="page"{{end}}>Maintenance</a>
+    <a href="/admin/apps/expiry"{{if eq .Path "/admin/apps/expiry"}} aria-current="page"{{end}}>Certificates</a>
+    <a href="/admin/apps/games"{{if eq .Path "/admin/apps/games"}} aria-current="page"{{end}}>Game servers</a>
+    <span class="hint">What you host, and the machines it runs on</span>
+  </nav>
+  {{else if eq .Section "settings"}}
+  <nav class="sub wrap" aria-label="Settings">
+    <a href="/admin/settings"{{if eq .Path "/admin/settings"}} aria-current="page"{{end}}>General</a>
+    <a href="/admin/settings/home"{{if or (eq .Path "/admin/settings/home") (eq .Path "/admin/settings/report")}} aria-current="page"{{end}}>Home page &amp; reports</a>
+    <a href="/admin/settings/announcements"{{if eq .Path "/admin/settings/announcements"}} aria-current="page"{{end}}>Announcements</a>
+    <a href="/admin/settings/backup"{{if eq .Path "/admin/settings/backup"}} aria-current="page"{{end}}>Backups</a>
+    <a href="/admin/settings/activity"{{if eq .Path "/admin/settings/activity"}} aria-current="page"{{end}}>Activity log</a>
+    <a href="/admin/welcome"{{if eq .Path "/admin/welcome"}} aria-current="page"{{end}}>Setup guide</a>
+    <span class="hint">How Postern runs, and what changed</span>
+  </nav>
   {{else if eq .Section "network"}}
   <nav class="sub wrap" aria-label="Network">
     <a href="/admin/network"{{if eq .Path "/admin/network"}} aria-current="page"{{end}}>Devices</a>
+    <a href="/admin/network/map"{{if hasPrefix .Path "/admin/network/map"}} aria-current="page"{{end}}>Map</a>
+    <a href="/admin/traffic"{{if hasPrefix .Path "/admin/traffic"}} aria-current="page"{{end}}>Traffic</a>
     <a href="/admin/firewall"{{if eq .Path "/admin/firewall"}} aria-current="page"{{end}}>Firewall</a>
+    <a href="/admin/internet"{{if eq .Path "/admin/internet"}} aria-current="page"{{end}}>Internet</a>
+    <a href="/admin/exposure"{{if eq .Path "/admin/exposure"}} aria-current="page"{{end}}>Open ports</a>
     <span class="hint">What's on your network, and what it may reach</span>
   </nav>
   {{end}}
+  </header>
   <main class="wrap">
     {{with .Flash}}<p class="flash ok" role="status">{{.}}</p>{{end}}
     {{with .Error}}<p class="flash err" role="alert">{{.}}</p>{{end}}
@@ -54,6 +89,30 @@
       var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
       ta.select(); try { document.execCommand('copy'); ok(); } catch (err) {} ta.remove();
     });
+    // Online / offline, kept current while the page is open.
+    (function () {
+      var pill = document.getElementById('netpill'); if (!pill) return;
+      var last = pill.className;
+      function check() {
+        fetch('/netstatus.json', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (n) {
+          if (!n) return;
+          var cls = 'netpill ' + n.state;
+          pill.className = cls; pill.title = n.detail; pill.querySelector('span').textContent = n.label;
+          if (cls !== last && last.indexOf('checking') < 0) {
+            var t = document.createElement('div');
+            t.className = 'nettoast ' + n.state; t.setAttribute('role', 'status');
+            t.innerHTML = '<b></b><span></span>';
+            t.querySelector('b').textContent = n.state === 'online' ? 'Back online' : n.label;
+            t.querySelector('span').textContent = n.detail;
+            document.body.appendChild(t);
+            setTimeout(function () { t.classList.add('gone'); setTimeout(function () { t.remove(); }, 400); }, 8000);
+          }
+          last = cls;
+        }).catch(function () {});
+      }
+      setInterval(check, 20000);
+      if (pill.classList.contains('checking')) setTimeout(check, 4000);
+    })();
     // Confirm dangerous forms: <form data-confirm="...">
     document.addEventListener('submit', function (e) {
       var m = e.target.dataset.confirm; if (m && !confirm(m)) e.preventDefault();

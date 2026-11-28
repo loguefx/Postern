@@ -1,0 +1,113 @@
+{{define "title"}}Code · Postern{{end}}
+{{define "content"}}
+<div class="pagehead2 codehead">
+  <div class="grow">
+    <h1>Code</h1>
+    <p class="muted">Git repositories hosted on Postern. Clone them, push to them, and see what changed in every commit.</p>
+  </div>
+  {{if .Me.IsAdmin}}
+  <div class="headactions">
+    <details class="labelpick gitmenu">
+      <summary class="button small" aria-label="Git sign-in settings" title="Git sign-in settings">&#9881; Git sign-in</summary>
+      <form method="post" action="/code/settings" class="card menu right gitsignin">
+        <label class="check"><input type="checkbox" name="tokens_only" value="1"{{if .TokensOnly}} checked{{end}} onchange="this.form.submit()"> Only accept access tokens and SSH keys</label>
+        <small class="muted">Recommended. People make tokens on their <a href="/account">Account</a> page, so their Postern password never sits in a git credential store.</small>
+        <noscript><button class="small">Save</button></noscript>
+      </form>
+    </details>
+    <button type="button" class="primary" data-open="newrepo"><span aria-hidden="true">+</span> New repository</button>
+  </div>
+  {{end}}
+</div>
+
+{{if .GitMissing}}<p class="flash err">Git isn't installed on the Postern server, so repositories can't be read. The Docker image includes it.</p>{{end}}
+{{range .Imports}}
+<div class="flash {{if .Err}}err{{else}}ok importing{{end}}">
+  <div class="grow">{{if .Err}}<b>Importing {{.Name}} failed:</b> {{.Err}}{{else}}<b>Importing {{.Name}}</b> from {{.URL}}… <a href="/code">Refresh</a>{{end}}</div>
+  {{if .Err}}<form method="post" action="/code/import/dismiss"><input type="hidden" name="name" value="{{.Name}}"><button class="small ghost">Dismiss</button></form>{{end}}
+</div>
+{{end}}
+
+{{if .Repos}}
+<div class="card flush repocard">
+  <div class="repotools">
+    <input type="search" id="repofilter" placeholder="Find a repository…" aria-label="Find a repository" autocomplete="off">
+    <span class="muted small nowrap">{{len .Repos}} {{if eq (len .Repos) 1}}repository{{else}}repositories{{end}}</span>
+  </div>
+  <div class="repolist" id="repolist">
+  {{range .Repos}}
+    <a class="reporow" href="/code/{{.Repo.Name}}" data-name="{{.Repo.Name}} {{.Repo.Description}}">
+      <div class="glyph small">{{initial .Repo.Name}}</div>
+      <div class="grow">
+        <div class="reponame"><b>{{.Repo.Name}}</b>
+          {{if $.Me.IsAdmin}}{{range .Groups}}<span class="chip">{{.}}</span>{{else}}<span class="chip quiet">Admins only</span>{{end}}{{end}}</div>
+        {{with .Repo.Description}}<div class="muted small">{{.}}</div>{{end}}
+      </div>
+      <div class="muted small nowrap">Updated {{ago .Repo.Updated}}</div>
+      <span class="chev" aria-hidden="true">&rsaquo;</span>
+    </a>
+  {{end}}
+  </div>
+  <p class="empty" id="reponone" hidden>No repository matches that.</p>
+</div>
+{{else}}
+<div class="card emptycard">
+  <div class="glyph">&lt;/&gt;</div>
+  {{if .Me.IsAdmin}}
+  <h2>No repositories yet</h2>
+  <p class="muted">Create one to start pushing code, or import a project from GitHub.</p>
+  <button type="button" class="primary" data-open="newrepo"><span aria-hidden="true">+</span> New repository</button>
+  {{else}}
+  <h2>Nothing shared with you yet</h2>
+  <p class="muted">Ask an admin to add one of your groups to a repository.</p>
+  {{end}}
+</div>
+{{end}}
+
+{{if .Me.IsAdmin}}
+<dialog class="card modal" id="newrepo" aria-labelledby="newrepo-title">
+  <form method="post" action="/code">
+    <div class="modalhead"><h2 id="newrepo-title">New repository</h2>
+      <button type="button" class="ghost small" data-close aria-label="Close">&#x2715;</button></div>
+    <label>Name<input name="name" required maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" placeholder="home-assistant-config" autofocus>
+      <small class="muted">Letters, numbers, dots, dashes and underscores.</small></label>
+    <label>Description <span class="muted">(optional)</span><input name="description" maxlength="200" placeholder="What's in it"></label>
+    <fieldset><legend>Who can see and push to it</legend>
+      {{range .Groups}}{{if ne .ID $.AdminsID}}<label class="check"><input type="checkbox" name="group" value="{{.ID}}"> {{.DisplayName}}</label>{{end}}{{end}}
+      <small class="muted">Admins can always use every repository.</small>
+    </fieldset>
+    <details class="importbox">
+      <summary>Import from GitHub or another server</summary>
+      <label>Address<input name="import_url" placeholder="https://github.com/you/project.git" spellcheck="false"></label>
+      <label>Username <span class="muted">(private repositories)</span><input name="import_user" autocomplete="off"></label>
+      <label>Token or password<input name="import_token" type="password" autocomplete="new-password">
+        <small class="muted">For GitHub, a fine-grained token with read access to the repository.</small></label>
+      <label class="check"><input type="checkbox" name="mirror" value="1"> Keep it in sync (a read-only mirror, updated every hour)</label>
+    </details>
+    <div class="actions"><button type="button" data-close>Cancel</button><button class="primary">Create repository</button></div>
+  </form>
+</dialog>
+{{end}}
+<script>
+(function () {
+  document.querySelectorAll('[data-open]').forEach(function (b) {
+    b.addEventListener('click', function () { document.getElementById(b.dataset.open).showModal(); });
+  });
+  document.querySelectorAll('dialog.modal').forEach(function (d) {
+    d.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', function () { d.close(); }); });
+    d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+  });
+  if (location.hash === '#new' && document.getElementById('newrepo')) document.getElementById('newrepo').showModal();
+  var f = document.getElementById('repofilter');
+  if (!f) return;
+  f.addEventListener('input', function () {
+    var q = f.value.trim().toLowerCase(), shown = 0;
+    document.querySelectorAll('#repolist .reporow').forEach(function (r) {
+      var hit = !q || r.dataset.name.toLowerCase().indexOf(q) >= 0;
+      r.hidden = !hit; if (hit) shown++;
+    });
+    document.getElementById('reponone').hidden = shown > 0;
+  });
+})();
+</script>
+{{end}}
