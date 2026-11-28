@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/netip"
@@ -17,6 +18,7 @@ import (
 func (s *Server) mapRoutes(mux *http.ServeMux) {
 	m := func(h userHandler) http.HandlerFunc { return s.admin(s.mapOn(h)) }
 	mux.HandleFunc("GET /admin/network/map", s.admin(s.mapPage))
+	mux.HandleFunc("GET /admin/network/map.json", s.admin(s.mapJSONHandler))
 	mux.HandleFunc("POST /admin/network/zones", m(s.zoneCreate))
 	mux.HandleFunc("POST /admin/network/zones/{id}", m(s.zoneUpdate))
 	mux.HandleFunc("POST /admin/network/zones/{id}/delete", m(s.zoneDelete))
@@ -91,6 +93,21 @@ type mapEdge struct {
 }
 
 func (s *Server) mapPage(w http.ResponseWriter, r *http.Request, u *user) {
+	md, vis := s.buildMap(r)
+	s.render(w, r, u, http.StatusOK, "netmap.html", map[string]any{
+		"Map": md, "Vis": vis, "AllDevices": vis.Devices, "VLANs": md.VLANs, "Gateway": md.Gateway, "Colors": store.ZoneColors,
+	})
+}
+
+// mapJSONHandler lets the page redraw after a change without reloading.
+func (s *Server) mapJSONHandler(w http.ResponseWriter, r *http.Request, u *user) {
+	md, _ := s.buildMap(r)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(md)
+}
+
+func (s *Server) buildMap(r *http.Request) (mapData, firewall.Visibility) {
 	st := s.Store.View()
 	gateway := s.cfg.Firewall.Enforce
 	vlans := st.Features.VLANs
@@ -137,9 +154,7 @@ func (s *Server) mapPage(w http.ResponseWriter, r *http.Request, u *user) {
 			md.Reach[i][j] = mapEdge{Can: e.Can, Why: e.Why, Enforced: e.Enforced}
 		}
 	}
-	s.render(w, r, u, http.StatusOK, "netmap.html", map[string]any{
-		"Map": md, "Vis": vis, "AllDevices": vis.Devices, "VLANs": vlans, "Gateway": gateway, "Colors": store.ZoneColors,
-	})
+	return md, vis
 }
 
 // ---- networks ----

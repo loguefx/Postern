@@ -44,7 +44,7 @@ func TestNetworkMap(t *testing.T) {
 	// Without VLANs: one network with every device, the diagram and a list view.
 	st, body := e.req("alice", "GET", "/admin/network/map", nil)
 	must(t, st, body, 200, `id="nm-svg"`, "/static/netmap.js", "Set up VLANs", "List view", "Every device, side by side")
-	if strings.Contains(body, "New network") || strings.Contains(body, `id="nm-rules"`) {
+	if strings.Contains(body, "New network") || strings.Contains(body, `class="lg conn"`) {
 		t.Fatal("VLAN controls shown while VLANs are off")
 	}
 	d := mapJSON(t, body)
@@ -90,7 +90,7 @@ func TestNetworkMap(t *testing.T) {
 	}
 	resp.Body.Close()
 	st, body = e.req("alice", "GET", "/admin/network/map", nil)
-	must(t, st, body, 200, "New network", `id="nm-rules"`, "Planning mode")
+	must(t, st, body, 200, "New network", `class="lg conn"`, `id="nm-pop"`, "Planning mode")
 	d = mapJSON(t, body)
 	if len(d.Zones) != 2 || d.Zones[1].VLAN != 20 || len(d.Links) != 1 || d.Links[0] != [2]string{"", iot} {
 		t.Fatalf("zones %+v links %+v", d.Zones, d.Links)
@@ -115,6 +115,13 @@ func TestNetworkMap(t *testing.T) {
 	}
 	st, body = e.req("alice", "GET", "/admin/firewall", nil)
 	must(t, st, body, 200, "IoT keeps its devices apart")
+
+	// The map redraws live from map.json.
+	st, body = e.req("alice", "GET", "/admin/network/map.json", nil)
+	var live mapData
+	if st != 200 || json.Unmarshal([]byte(body), &live) != nil || len(live.Links) != 2 || !live.Zones[1].Isolated {
+		t.Fatalf("map.json %d: %s", st, body)
+	}
 
 	// VLANs off: networks out of the picture and out of the firewall.
 	e.req("alice", "POST", "/admin/settings/features", url.Values{"vlans": {"0"}})
@@ -188,5 +195,5 @@ func TestNetworkPairs(t *testing.T) {
 		t.Fatal("expected a redirect")
 	}
 	st, js := e.req("alice", "GET", "/static/netmap.js", nil)
-	must(t, st, js, 200, "Keep apart", "Both ways", "can only answer, never start a connection")
+	must(t, st, js, 200, "Keep apart", "both ways", "can only answer", "/admin/network/map.json")
 }

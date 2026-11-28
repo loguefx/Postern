@@ -439,3 +439,31 @@ button.popt.on.apart { color: var(--st-critical); } button.popt.on.both { color:
 .inside { display: flex; gap: 12px; align-items: flex-start; }
 .nm-panel .pairs { gap: 10px; } .nm-panel .pair { padding: 10px; } .nm-panel .inside { margin-top: 14px; }
 .nm-rules .pairs { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
+
+/* connections drawn on the map */
+.nm-canvas { position: relative; }
+.nm-conn { fill: none; stroke-width: 2.5; }
+.nm-conn.apart { stroke: var(--line-strong); stroke-dasharray: 3 6; stroke-width: 2; }
+.nm-conn.out, .nm-conn.in, .nm-conn.both { stroke: var(--st-good); }
+.nm-arrowhead { fill: var(--st-good); }
+.nm-pill, .nm-inside { cursor: pointer; outline: none; }
+.nm-pill rect, .nm-inside rect { fill: var(--card); stroke: var(--line-strong); stroke-width: 1.5; transition: stroke .12s, fill .12s; }
+.nm-pill:not(.apart) rect, .nm-inside.on rect { stroke: var(--st-good); fill: color-mix(in srgb, var(--st-good) 12%, var(--card)); }
+.nm-pill.apart rect, .nm-inside.off rect { stroke: color-mix(in srgb, var(--st-critical) 50%, var(--line-strong)); }
+.nm-pill:hover rect, .nm-pill:focus-visible rect, .nm-inside:hover rect, .nm-inside:focus-visible rect { stroke-width: 2.5; }
+#nm-svg .nm-pilltext { font-size: 12px; font-weight: 650; fill: var(--text); }
+.nm-pill.apart .nm-pilltext, .nm-inside.off .nm-pilltext { fill: var(--st-critical); }
+.nm-pill:not(.apart) .nm-pilltext, .nm-inside.on .nm-pilltext { fill: var(--st-good); }
+.lg.conn { border-color: var(--st-good); width: 24px; border-top-width: 3px; }
+.lg.apart { border-color: var(--line-strong); border-top-style: dotted; border-top-width: 3px; }
+.nm-pop { position: absolute; z-index: 10; width: 300px; padding: 8px; box-shadow: var(--shadow-pop); display: grid; gap: 4px; }
+.nm-pop[hidden] { display: none; }
+.pophead { padding: 4px 8px 6px; font-size: .9rem; }
+button.popopt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; height: auto; padding: 8px 10px; text-align: left; white-space: normal; border: 1px solid transparent; box-shadow: none; background: transparent; }
+button.popopt span { font-weight: 400; font-size: .82rem; color: var(--muted); }
+button.popopt:hover { background: var(--bg); }
+button.popopt.on { border-color: var(--teal); background: color-mix(in srgb, var(--teal) 10%, var(--card)); }
+.nm-toast { position: absolute; z-index: 9; left: 50%; top: 10px; transform: translate(-50%, -8px); max-width: min(560px, calc(100% - 24px)); padding: 8px 14px; border-radius: 999px;
+  background: var(--text); color: var(--bg); font-size: .88rem; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+.nm-toast.show { opacity: 1; transform: translate(-50%, 0); }
+ul.howto { padding-left: 18px; margin: 12px 0 0; display: grid; gap: 6px; }

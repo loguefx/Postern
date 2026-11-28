@@ -3,7 +3,7 @@
 <div class="pagehead2 maphead">
   <div class="grow">
     <h1>Network map</h1>
-    <p class="muted">{{if .VLANs}}Drag a device onto another network to move it. {{end}}Click a device to see what it can reach. Click a network to change it.</p>
+    <p class="muted">{{if .VLANs}}Every network and which ones can reach each other. {{else}}Every device on your network. {{end}}Click anything to change it.</p>
   </div>
   <div class="headactions">
     <button type="button" class="small" id="nm-viewbtn" aria-pressed="false">List view</button>
@@ -31,17 +31,17 @@
 <div id="nm-diagram">
   <div class="nm-layout">
     <div class="nm-canvas card flush">
+      <div class="nm-pop card" id="nm-pop" role="dialog" aria-label="Which networks can reach which" hidden></div>
+      <div class="nm-toast" id="nm-toast" role="status" aria-live="polite"></div>
       <div class="nm-wrap" id="nm-wrap"><svg id="nm-svg" role="img" aria-label="Network diagram: the internet, the Postern gateway, and your networks with their devices"></svg></div>
       <div class="nm-legend muted small" aria-hidden="true">
-        <span><i class="lg reach"></i> it can reach</span><span><i class="lg seen"></i> only they can reach it</span><span><i class="lg faded"></i> can't see each other</span>
+        {{if .VLANs}}<span><i class="lg conn"></i> networks that can reach each other (arrow = direction)</span><span><i class="lg apart"></i> kept apart</span>{{end}}
+        <span><i class="lg reach"></i> the selected device can reach it</span><span><i class="lg seen"></i> only it can reach the selected device</span>
         <span><i class="lg online"></i> online</span><span><b class="lgwarn">!</b> not on its network yet</span>
       </div>
     </div>
     <aside class="nm-panel card" id="nm-panel" aria-live="polite"></aside>
   </div>
-  {{if .VLANs}}
-  <section class="nm-rules gap" id="nm-rules" aria-label="Which networks can reach which"></section>
-  {{end}}
 </div>
 
 <div id="nm-list" hidden>
