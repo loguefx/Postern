@@ -32,3 +32,10 @@ dns:
   enabled: true
   listen: ":53"
   keep_days: 30   # how long lookup history is kept
+
+# Actions: runs .github/workflows/*.yml in hosted repositories.
+# auto = use Docker if it's installed (mount /var/run/docker.sock into the
+# container, see compose.yaml), docker, shell (runs steps directly on this
+# machine: only for repositories you trust), or off.
+actions:
+  executor: auto

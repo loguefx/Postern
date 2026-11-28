@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"postern/internal/actions"
 	"postern/internal/auth"
 	"postern/internal/config"
 	"postern/internal/directory"
@@ -141,10 +142,18 @@ func main() {
 		}()
 	}
 
+	runner := actions.New(code, cfg.Actions.Executor)
+	if p := runner.Problem(); p != "" {
+		log.Printf("actions: %s", p)
+	} else {
+		log.Printf("actions: running workflows with %s", runner.Executor)
+	}
+	runner.Start(ctx)
+
 	srv, err := portal.New(cfg, portal.Deps{
 		Dir: dir, Pw: pw, Sessions: auth.New(key, 7*24*time.Hour), Invites: invites, Store: st,
 		Health: checker, History: hist, Activity: activity, Identities: firewall.NewIdentities(),
-		Repos: code, DNS: dnsSrv, DNSActivity: dnsAct, LAN: lan, Self: self,
+		Repos: code, Actions: runner, DNS: dnsSrv, DNSActivity: dnsAct, LAN: lan, Self: self,
 	})
 	if err != nil {
 		log.Fatalf("portal: %v", err)

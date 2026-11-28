@@ -7,7 +7,10 @@
   <label>Compare<select name="to">{{range $r.Branches}}<option{{if eq . $.To}} selected{{end}}>{{.}}</option>{{end}}</select></label>
   <button class="primary">Compare</button>
 </form>
-<p class="muted small">Shows what <b>{{.To}}</b> changed since it split off from <b>{{.From}}</b>.</p>
+<div class="comparenote">
+  <p class="muted small">Shows what <b>{{.To}}</b> changed since it split off from <b>{{.From}}</b>.</p>
+  {{if and (not .Error) (not .Same) (ne .From .To)}}<a class="button primary small" href="/code/{{$r.Repo.Name}}/pulls/new?base={{.From}}&amp;head={{.To}}">Open a pull request</a>{{end}}
+</div>
 {{with .Error}}<p class="flash err">{{.}}</p>
 {{else}}{{if .Same}}<p class="empty">{{.From}} and {{.To}} are the same. Nothing to compare.</p>
 {{else}}

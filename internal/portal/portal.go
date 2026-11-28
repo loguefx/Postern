@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"postern/internal/actions"
 	"postern/internal/auth"
 	"postern/internal/config"
 	"postern/internal/directory"
@@ -48,6 +49,7 @@ type Deps struct {
 	Activity    *ldapproxy.Activity
 	Identities  *firewall.Identities
 	Repos       *repos.Store
+	Actions     *actions.Runner
 	DNS         *dns.Server
 	DNSActivity *dns.Activity
 	LAN         netip.Prefix
@@ -187,6 +189,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /admin/invites/{token}/revoke", s.admin(s.invitesRevoke))
 	// Code: git repositories (web UI) and clone/push over HTTP
 	s.codeRoutes(mux)
+	s.issueRoutes(mux)
+	s.actionsRoutes(mux)
 	s.trafficRoutes(mux)
 	mux.HandleFunc("/git/", s.gitHTTP)
 

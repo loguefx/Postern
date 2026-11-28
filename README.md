@@ -32,7 +32,7 @@ portal, and the keyhole is identity.
 | **Traffic** | Postern can be your network's DNS server: see which sites each device looks up (live, by hour, by device), and block sites for everyone |
 | **Firewall** | Who can reach what (with reasons), the rules in plain English, the generated nftables |
 | **Invites** | Links that let someone create their own account in a group |
-| **Code** | Lightweight git hosting: clone and push over HTTP with your Postern login, browse files, history, compare branches, edit and commit in the browser, and see every change as a clean inline or side-by-side diff |
+| **Code** | Lightweight git hosting: clone and push over HTTP with your Postern login, browse files, history, compare branches, edit and commit in the browser, and see every change as a clean inline or side-by-side diff. Plus **issues**, **pull requests** (review, checks, merge or squash) and **Actions** (runs your `.github/workflows`) |
 
 ### Traffic (DNS)
 
@@ -51,6 +51,14 @@ git clone http://<this machine>:8088/git/<name>.git
 ```
 
 Repositories live in `data/repos/<name>.git` as plain bare git repos, so they're easy to back up or move.
+Issues, pull requests and workflow runs are kept beside each one (`postern.json`, `postern-runs/`).
+
+**Actions** read the same `.github/workflows/*.yml` files as GitHub: push, pull_request and
+workflow_dispatch triggers, jobs with `needs`, `if`, `env`, `strategy.matrix`, `container`/`runs-on`,
+and `run` steps. `actions/checkout` is built in; `actions/setup-go/-node/-python/-java` pick a matching
+Docker image; other marketplace actions are skipped with a note. Jobs run in Docker
+(`actions.executor: auto`, mount `/var/run/docker.sock` as shown in `compose.yaml`), or directly on the
+host with `executor: shell` for repositories you trust. Repository secrets are masked in logs.
 Postern needs the `git` command (the Docker image includes it).
 
 The firewall runs in **preview mode** unless Postern runs on your network's gateway. See [docs/FIREWALL.md](docs/FIREWALL.md).
@@ -83,6 +91,7 @@ internal/health/      app status checks
 internal/history/     status history (data/history, 90 days) + outage analysis
 internal/firewall/    device discovery, policy compiler, nftables
 internal/dns/         DNS server for the network + lookup history
+internal/actions/     workflow parser and job runner (Docker or shell)
 internal/repos/       git repositories: browse, history, diffs, web commits
 internal/portal/      web UI
 ```

@@ -82,7 +82,15 @@ func (s *Server) gitHTTP(w http.ResponseWriter, r *http.Request) {
 		),
 		InheritEnv: []string{"HOME", "TMP", "TEMP", "TMPDIR", "SYSTEMROOT", "PATH"},
 	}
+	var before map[string]string
+	if push && r.Method == http.MethodPost {
+		before = s.Repos.Heads(r.Context(), name)
+	}
 	h.ServeHTTP(w, r2)
+	if before != nil {
+		// Start workflows and update pull requests for the branches that moved.
+		s.afterPush(name, repos.Changed(before, s.Repos.Heads(r.Context(), name)), u)
+	}
 }
 
 // gitUser checks HTTP Basic credentials against the directory. A git clone

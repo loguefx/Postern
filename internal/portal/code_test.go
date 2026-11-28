@@ -17,6 +17,7 @@ import (
 
 	ber "github.com/go-asn1-ber/asn1-ber"
 
+	"postern/internal/actions"
 	"postern/internal/auth"
 	"postern/internal/config"
 	"postern/internal/directory"
@@ -143,11 +144,15 @@ func newCodeEnv(t *testing.T) *codeEnv {
 	}
 	dnsSrv := &dns.Server{Listen: "127.0.0.1:0", OnQuery: act.Record}
 	dnsSrv.SetRules(nil, nil)
+	runner := actions.New(rs, "shell")
+	runCtx, stopRunner := context.WithCancel(context.Background())
+	t.Cleanup(stopRunner)
+	runner.Start(runCtx)
 	sessions := auth.New([]byte("0123456789abcdef0123456789abcdef"), time.Hour)
 	s, err := New(cfg, Deps{
 		Dir: directory.NewClient(lldap.URL, "admin", "x"), Pw: directory.Passworder{URL: ldapURL},
 		Sessions: sessions, Identities: firewall.NewIdentities(), Repos: rs,
-		Store: st, DNS: dnsSrv, DNSActivity: act,
+		Store: st, DNS: dnsSrv, DNSActivity: act, Actions: runner,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -274,7 +279,7 @@ func TestCodeEndToEnd(t *testing.T) {
 
 	// Browse.
 	st, body = e.req("bob", "GET", "/code/demo", nil)
-	must(t, st, body, 200, "README.md", "src", "Say hello &amp; bye", "# Demo")
+	must(t, st, body, 200, "README.md", "src", "Say hello &amp; bye", "<h1>Demo</h1>")
 	st, body = e.req("bob", "GET", "/code/demo/tree/src", nil)
 	must(t, st, body, 200, "app.go")
 	st, body = e.req("bob", "GET", "/code/demo/blob/src/app.go", nil)
@@ -377,6 +382,7 @@ func TestCodeDemo(t *testing.T) {
 	write("scripts/backup.sh", "#!/bin/sh\nset -eu\nrsync -a --delete /data /backup\necho \"backup finished at $(date)\"\n")
 	os.Remove(filepath.Join(clone, "old-notes.txt"))
 	write("docs/network.md", "# Network\n\nVLAN 10: trusted\nVLAN 20: IoT\n")
+	write(".github/workflows/ci.yml", "name: Validate\non: [push, pull_request, workflow_dispatch]\njobs:\n  lint:\n    name: Check compose file\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - name: Compose file has services\n        run: |\n          echo \"Checking compose.yaml on $GITHUB_REF_NAME\"\n          grep -c 'image:' compose.yaml\n          grep -q services compose.yaml && echo 'looks good'\n      - name: No latest tags\n        run: |\n          if grep -n ':latest' compose.yaml; then echo 'pin your image versions' >&2; exit 1; fi\n")
 	e.mustGit(clone, "add", "-A")
 	e.mustGit(clone, "commit", "-m", "Upgrade Jellyfin, add Pi-hole\n\nAlso tightens the backup script and drops old notes.")
 	e.mustGit(clone, "push", "-u", "origin", "main")
@@ -384,6 +390,12 @@ func TestCodeDemo(t *testing.T) {
 	write("compose.yaml", "services:\n  jellyfin:\n    image: jellyfin/jellyfin:10.10\n    ports:\n      - \"8096:8096\"\n    volumes:\n      - ./media:/media\n    restart: unless-stopped\n  pihole:\n    image: pihole/pihole:latest\n  grafana:\n    image: grafana/grafana:11\n")
 	e.mustGit(clone, "commit", "-am", "Add Grafana")
 	e.mustGit(clone, "push", "-u", "origin", "feature/grafana")
+	e.req("bob", "POST", "/code/homelab/issues", url.Values{"title": {"Pi-hole uses the latest tag"}, "labels": {"bug"},
+		"body": {"The **Validate** workflow fails because `pihole/pihole:latest` isn't pinned.\n\n- [x] find the version we run\n- [ ] pin it in compose.yaml"}})
+	e.req("alice", "POST", "/code/homelab/issues", url.Values{"title": {"Add Grafana dashboards"}, "labels": {"idea, monitoring"}, "body": {"Would be nice to graph the UPS."}})
+	e.req("alice", "POST", "/code/homelab/issues/1/comment", url.Values{"body": {"We run 2024.07.0, I'll pin it."}})
+	e.req("alice", "POST", "/code/homelab/pulls", url.Values{"base": {"main"}, "head": {"feature/grafana"}, "title": {"Add Grafana"},
+		"labels": {"monitoring"}, "body": {"Adds Grafana next to Pi-hole.\n\nCloses #2"}})
 	seedTraffic(e.s)
 	e.s.DNS.Listen = "127.0.0.1:5399"
 	go e.s.DNS.ListenAndServe(context.Background())

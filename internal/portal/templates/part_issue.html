@@ -1,0 +1,98 @@
+{{define "timeline"}}{{$r := .R}}{{$i := .I}}
+<div class="timeline">
+  <article class="comment first">
+    <div class="avatar" aria-hidden="true">{{initial $i.AuthorName}}</div>
+    <div class="cbody">
+      <header><b>{{$i.AuthorName}}</b> <span class="muted">opened this {{ago $i.Created}}</span>
+        {{if .CanEditIt}}<button type="button" class="link small editbtn" data-edit>Edit</button>{{end}}</header>
+      <div class="md">{{with $i.Body}}{{$r.MD .}}{{else}}<p class="muted"><i>No description.</i></p>{{end}}</div>
+      {{if .CanEditIt}}
+      <form method="post" action="/code/{{$r.Repo.Name}}/issues/{{$i.Number}}/edit" class="editform" hidden>
+        <label>Title<input name="title" value="{{$i.Title}}" required maxlength="200"></label>
+        <label>Description<textarea name="body" rows="8" class="mdinput">{{$i.Body}}</textarea></label>
+        <div class="actions"><button class="primary small">Save</button> <button type="button" class="small" data-cancel>Cancel</button></div>
+      </form>
+      {{end}}
+    </div>
+  </article>
+  {{range $i.Events}}
+    {{if eq .Kind "comment"}}
+    <article class="comment">
+      <div class="avatar" aria-hidden="true">{{initial .AuthorName}}</div>
+      <div class="cbody">
+        <header><b>{{.AuthorName}}</b> <span class="muted">commented {{ago .T}}</span></header>
+        <div class="md">{{$r.MD .Body}}</div>
+      </div>
+    </article>
+    {{else}}
+    <div class="tevent {{.Kind}}">
+      <span class="tdot" aria-hidden="true"></span>
+      <span><b>{{.AuthorName}}</b>
+      {{if eq .Kind "closed"}}closed this{{with .Body}} {{.}}{{end}}
+      {{else if eq .Kind "reopened"}}reopened this
+      {{else if eq .Kind "merged"}}merged this as <a class="sha" href="/code/{{$r.Repo.Name}}/commit/{{.Body}}">{{shortsha .Body}}</a>
+      {{else if eq .Kind "pushed"}}{{.Body}}
+      {{else if eq .Kind "branch_deleted"}}deleted the <code>{{.Body}}</code> branch
+      {{else if eq .Kind "labeled"}}{{if .Body}}set labels to {{.Body}}{{else}}removed the labels{{end}}
+      {{else if eq .Kind "renamed"}}changed the title: {{.Body}}
+      {{else}}{{.Kind}}{{end}}</span>
+      <span class="muted small">{{ago .T}}</span>
+    </div>
+    {{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{define "commentform"}}{{$r := .R}}{{$i := .I}}
+<form method="post" action="/code/{{$r.Repo.Name}}/issues/{{$i.Number}}/comment" class="comment newcomment" id="bottom">
+  <div class="avatar" aria-hidden="true">{{initial .Me.Name}}</div>
+  <div class="cbody">
+    <label class="sr" for="cbody">Comment</label>
+    <textarea id="cbody" name="body" rows="5" class="mdinput" placeholder="Leave a comment. Markdown works: **bold**, `code`, - lists, #12 links to an issue."></textarea>
+    <div class="actions">
+      {{if eq $i.State "open"}}<button name="action" value="close" class="small">{{if $i.IsPR}}Close pull request{{else}}Close issue{{end}}</button>
+      {{else if eq $i.State "closed"}}<button name="action" value="reopen" class="small">Reopen</button>{{end}}
+      <button class="primary">Comment</button>
+    </div>
+  </div>
+</form>
+<script>
+  document.querySelectorAll('[data-edit]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var body = b.closest('.cbody'); body.querySelector('.md').hidden = true; body.querySelector('.editform').hidden = false;
+    });
+  });
+  document.querySelectorAll('[data-cancel]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var body = b.closest('.cbody'); body.querySelector('.md').hidden = false; body.querySelector('.editform').hidden = true;
+    });
+  });
+  // the "close" button turns into "close with comment" once something's typed
+  (function () {
+    var t = document.getElementById('cbody'), c = document.querySelector('.newcomment button[value=close]');
+    if (!t || !c) return; var label = c.textContent;
+    t.addEventListener('input', function () { c.textContent = t.value.trim() ? 'Close with comment' : label; });
+  })();
+</script>
+{{end}}
+
+{{define "issueside"}}{{$r := .R}}{{$i := .I}}
+<aside class="issueside">
+  <section>
+    <h3>Labels</h3>
+    <div>{{template "labels" $i.Labels}}{{if not $i.Labels}}<span class="muted small">None yet</span>{{end}}</div>
+    <details class="labeledit">
+      <summary class="small">Edit labels</summary>
+      <form method="post" action="/code/{{$r.Repo.Name}}/issues/{{$i.Number}}/labels">
+        <input name="labels" value="{{join $i.Labels ", "}}" placeholder="bug, help wanted" list="labellist" aria-label="Labels, separated by commas">
+        <datalist id="labellist">{{range $r.Meta.AllLabels}}<option value="{{.}}">{{end}}</datalist>
+        <button class="small">Save</button>
+      </form>
+    </details>
+  </section>
+  <section>
+    <h3>Opened by</h3>
+    <p class="small"><b>{{$i.AuthorName}}</b> {{ago $i.Created}}</p>
+  </section>
+</aside>
+{{end}}

@@ -1,0 +1,69 @@
+{{define "title"}}Actions · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$r := .R}}
+{{template "repohead" .}}
+{{with .Problem}}<p class="flash err"><b>Workflows can't run yet.</b> {{.}}</p>{{end}}
+<div class="actionsgrid">
+  <aside class="wflist">
+    <h3>Workflows</h3>
+    <a href="/code/{{$r.Repo.Name}}/actions"{{if not .Filter}} aria-current="true"{{end}}>All workflows</a>
+    {{range .Workflows}}
+      <a href="/code/{{$r.Repo.Name}}/actions?workflow={{.Path}}"{{if eq .Path $.Filter}} aria-current="true"{{end}} title="{{.Path}}">{{if .Err}}<span class="bad">⚠</span> {{end}}{{.Name}}</a>
+    {{end}}
+    {{range .Workflows}}{{if and .Dispatch (eq .Path $.Filter)}}
+    <form method="post" action="/code/{{$r.Repo.Name}}/actions/dispatch" class="dispatch card">
+      <input type="hidden" name="workflow" value="{{.Path}}">
+      <label class="small">Run on<select name="ref">{{range $r.Branches}}<option{{if eq . $r.Default}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+      <button class="primary small">Run workflow</button>
+    </form>
+    {{end}}{{end}}
+  </aside>
+  <section>
+    {{range .Workflows}}{{if and .Err (eq .Path $.Filter)}}<p class="flash err"><b>{{.Path}} has a problem:</b> {{.Err}}</p>{{end}}{{end}}
+    {{if .Runs}}
+    <div class="card flush">
+      {{range .Runs}}
+      <a class="runrow" href="/code/{{$r.Repo.Name}}/actions/runs/{{.ID}}">
+        {{template "runicon" .Status}}
+        <div class="grow">
+          <b>{{.Title}}</b>
+          <div class="muted small">{{.Name}} #{{.Number}} · {{eventword .Event}}{{if .PR}} #{{.PR}}{{end}} on <code>{{.Ref}}</code> by {{.Actor}}{{with .Error}} · <span class="bad">{{.}}</span>{{end}}</div>
+        </div>
+        <div class="muted small right nowrap">{{ago .Created}}<div>{{dur .Duration}}</div></div>
+      </a>
+      {{end}}
+    </div>
+    {{else}}
+    <div class="card emptylist">
+      {{if .Workflows}}<p><b>No runs yet.</b></p><p class="muted small">Workflows run when you push, or when someone opens or updates a pull request.</p>
+      {{else}}
+      <p><b>Automate your builds and tests</b></p>
+      <p class="muted small">Add a workflow file to the repository, the same kind GitHub Actions uses. Postern runs it on every push.</p>
+      <pre class="cmds left" id="sampleflow">mkdir -p .github/workflows
+cat > .github/workflows/ci.yml &lt;&lt;'EOF'
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+      - run: go test ./...
+EOF
+git add .github && git commit -m "Add CI" && git push</pre>
+      <button type="button" class="small" data-copy="sampleflow">Copy</button>
+      <details class="gap left"><summary class="small">What works</summary>
+        <ul class="small">
+          <li><b>Triggers:</b> push, pull_request (with branch filters) and workflow_dispatch (a "Run workflow" button).</li>
+          <li><b>Jobs:</b> needs, if, env, timeout-minutes, strategy.matrix, container: or runs-on.</li>
+          <li><b>Steps:</b> run (bash, or sh if the image has no bash), working-directory, env, continue-on-error, ${{"{{"}} secrets.NAME }} from the repository's settings.</li>
+          <li><b>Built in:</b> actions/checkout. actions/setup-go, -node, -python and -java pick a matching Docker image. Other marketplace actions are skipped with a note.</li>
+        </ul></details>
+      {{end}}
+    </div>
+    {{end}}
+  </section>
+</div>
+{{end}}

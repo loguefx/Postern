@@ -19,6 +19,9 @@
 </div>
 <nav class="sub repotabs" aria-label="Repository">
   <a href="/code/{{$r.Repo.Name}}{{$r.Q}}"{{if eq $r.Tab "files"}} aria-current="page"{{end}}>Files</a>
+  <a href="/code/{{$r.Repo.Name}}/issues"{{if eq $r.Tab "issues"}} aria-current="page"{{end}}>Issues{{with $r.OpenIssues}} <span class="count">{{.}}</span>{{end}}</a>
+  <a href="/code/{{$r.Repo.Name}}/pulls"{{if eq $r.Tab "pulls"}} aria-current="page"{{end}}>Pull requests{{with $r.OpenPRs}} <span class="count">{{.}}</span>{{end}}</a>
+  <a href="/code/{{$r.Repo.Name}}/actions"{{if eq $r.Tab "actions"}} aria-current="page"{{end}}>Actions</a>
   <a href="/code/{{$r.Repo.Name}}/commits{{$r.Q}}"{{if eq $r.Tab "commits"}} aria-current="page"{{end}}>Commits</a>
   <a href="/code/{{$r.Repo.Name}}/compare"{{if eq $r.Tab "compare"}} aria-current="page"{{end}}>Compare</a>
   {{if $.Me.IsAdmin}}<a href="/code/{{$r.Repo.Name}}/settings"{{if eq $r.Tab "settings"}} aria-current="page"{{end}}>Settings</a>{{end}}
@@ -39,3 +42,11 @@
 {{end}}
 {{end}}
 
+
+{{define "check"}}{{if eq . "success"}}<span class="cstat ok" title="All checks passed" aria-label="Checks passed">✓</span>{{else if eq . "failure"}}<span class="cstat bad" title="Some checks failed" aria-label="Checks failed">✕</span>{{else if eq . "pending"}}<span class="cstat pend" title="Checks running" aria-label="Checks running">●</span>{{end}}{{end}}
+
+{{define "runicon"}}<span class="runicon {{.}}" aria-label="{{statusword .}}" title="{{statusword .}}">{{if eq . "success"}}✓{{else if eq . "failure"}}✕{{else if eq . "running"}}<i></i>{{else if eq . "queued"}}○{{else if eq . "cancelled"}}⊘{{else}}–{{end}}</span>{{end}}
+
+{{define "issueicon"}}{{if .IsPR}}{{if eq .State "merged"}}<span class="iicon merged" title="Merged">⇢</span>{{else if eq .State "closed"}}<span class="iicon closed" title="Closed">⇢</span>{{else}}<span class="iicon open" title="Open">⇢</span>{{end}}{{else}}{{if eq .State "open"}}<span class="iicon open" title="Open">◉</span>{{else}}<span class="iicon done" title="Closed">✓</span>{{end}}{{end}}{{end}}
+
+{{define "labels"}}{{range .}}<span class="label" style="--h: {{labelhue .}}">{{.}}</span>{{end}}{{end}}

@@ -13,6 +13,24 @@
       <button class="primary">Save</button>
     </form>
   </section>
+  <section class="card" id="secrets">
+    <h2>Secrets for Actions</h2>
+    <p class="muted small">Passwords and tokens your workflows need, like a deploy key. Use them as <code>${{"{{"}} secrets.NAME }}</code>.
+      Their values are hidden from logs and can't be read back here.</p>
+    <ul class="blocklist">
+    {{range .Secrets}}
+      <li><code>{{.}}</code>
+        <form method="post" action="/code/{{$r.Repo.Name}}/settings/secrets/delete" data-confirm="Delete the secret {{.}}?"><input type="hidden" name="name" value="{{.}}"><button class="link small">Delete</button></form></li>
+    {{else}}
+      <li class="muted small">No secrets yet.</li>
+    {{end}}
+    </ul>
+    <form method="post" action="/code/{{$r.Repo.Name}}/settings/secrets" class="gap">
+      <label>Name<input name="name" required maxlength="64" placeholder="DEPLOY_TOKEN" autocomplete="off" spellcheck="false"></label>
+      <label>Value<textarea name="value" required rows="2" class="mdinput" autocomplete="off" spellcheck="false"></textarea></label>
+      <button>Save secret</button>
+    </form>
+  </section>
   <section class="card">
     <h2 class="bad">Delete repository</h2>
     <p class="muted">This deletes {{$r.Repo.Name}} and its whole history from Postern. It can't be undone, so make sure someone has a clone first.</p>

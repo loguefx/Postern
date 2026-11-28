@@ -28,6 +28,14 @@ func init() {
 	funcs["bars"] = repos.Bars
 	funcs["size"] = humanSize
 	funcs["add"] = func(a, b int) int { return a + b }
+	funcs["hasSuffixFold"] = func(s string, suffixes ...string) bool {
+		for _, x := range suffixes {
+			if strings.HasSuffix(strings.ToLower(s), x) {
+				return true
+			}
+		}
+		return false
+	}
 	funcs["initial"] = func(s string) string {
 		for _, r := range s {
 			return strings.ToUpper(string(r))
@@ -143,6 +151,18 @@ type repoCtx struct {
 	CloneURL string
 	CanEdit  bool
 	Tab      string
+
+	Meta       *repos.Meta // issues, pull requests and runs
+	OpenIssues int
+	OpenPRs    int
+}
+
+// Check is the Actions status of a commit: "", "pending", "success" or "failure".
+func (rc *repoCtx) Check(sha string) string {
+	if rc.Meta == nil {
+		return ""
+	}
+	return rc.Meta.CheckStatus(sha)
 }
 
 type repoHandler func(http.ResponseWriter, *http.Request, *user, *repoCtx)
@@ -168,6 +188,11 @@ func (s *Server) withRepo(h repoHandler) userHandler {
 			rc.Ref = rc.Default
 		}
 		rc.IsBranch = slices.Contains(rc.Branches, rc.Ref)
+		if rc.Meta, err = s.Repos.ReadMeta(rp.Name); err != nil {
+			log.Printf("repos: %s: %v", rp.Name, err)
+			rc.Meta = &repos.Meta{}
+		}
+		rc.OpenIssues, rc.OpenPRs = rc.Meta.Counts()
 		if len(rc.Branches) == 0 {
 			rc.Empty = true
 		} else if rc.SHA, err = s.Repos.Resolve(ctx, rp.Name, rc.Ref); err != nil {
@@ -463,6 +488,9 @@ func (s *Server) repoCommitSubmit(w http.ResponseWriter, r *http.Request, u *use
 	}
 	req.Changes = append(req.Changes, repos.Change{Path: p, Content: []byte(content)})
 	sha, err := s.Repos.CommitFiles(ctx, rc.Repo.Name, req)
+	if err == nil {
+		s.afterPush(rc.Repo.Name, []repos.RefChange{{Branch: target, Old: req.ExpectOld, New: sha}}, u)
+	}
 	switch {
 	case errors.Is(err, repos.ErrStale):
 		again("Someone pushed to " + target + " while you were editing. Copy your changes, reload, and apply them again.")
@@ -488,7 +516,7 @@ func (s *Server) repoDeleteFile(w http.ResponseWriter, r *http.Request, u *user,
 		fail(w, r, back, "The branch changed since you opened this page. Reload and try again.")
 		return
 	}
-	_, err := s.Repos.CommitFiles(r.Context(), rc.Repo.Name, repos.CommitRequest{
+	sha, err := s.Repos.CommitFiles(r.Context(), rc.Repo.Name, repos.CommitRequest{
 		Branch: rc.Ref, Parent: rc.SHA, ExpectOld: rc.SHA, Message: "Delete " + p, Author: s.author(u),
 		Changes: []repos.Change{{Path: p, Delete: true}},
 	})
@@ -497,6 +525,7 @@ func (s *Server) repoDeleteFile(w http.ResponseWriter, r *http.Request, u *user,
 		fail(w, r, back, "Couldn't delete it: "+err.Error())
 		return
 	}
+	s.afterPush(rc.Repo.Name, []repos.RefChange{{Branch: rc.Ref, Old: rc.SHA, New: sha}}, u)
 	dir := path.Dir(p)
 	if dir == "." {
 		dir = ""
@@ -702,8 +731,13 @@ func (s *Server) repoSettings(w http.ResponseWriter, r *http.Request, u *user, r
 	for _, g := range rc.Repo.Groups {
 		sel[g] = true
 	}
+	var secrets []string
+	for k := range rc.Meta.Secrets {
+		secrets = append(secrets, k)
+	}
+	slices.Sort(secrets)
 	s.renderRepo(w, r, u, rc, http.StatusOK, "repo_settings.html", map[string]any{
-		"Groups": v.Groups, "AdminsID": v.Admins, "Selected": sel,
+		"Groups": v.Groups, "AdminsID": v.Admins, "Selected": sel, "Secrets": secrets,
 	})
 }
 

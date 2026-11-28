@@ -1,0 +1,16 @@
+{{define "title"}}New issue · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$r := .R}}
+{{template "repohead" .}}
+{{with .Error}}<p class="flash err" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/code/{{$r.Repo.Name}}/issues" class="newissue">
+  <div class="card">
+    <label>Title<input name="title" value="{{.Title}}" required maxlength="200" autofocus placeholder="Short summary"></label>
+    <label>Description <span class="muted small">Markdown works</span>
+      <textarea name="body" rows="12" class="mdinput" placeholder="What happened? What did you expect? Steps to reproduce help a lot.">{{.Body}}</textarea></label>
+    <label>Labels <span class="muted small">(optional, separated by commas)</span>
+      <input name="labels" value="{{.LabelText}}" placeholder="bug, idea" list="labellist" autocomplete="off">
+      <datalist id="labellist">{{range .Labels}}<option value="{{.}}">{{end}}</datalist></label>
+    <div class="actions"><button class="primary">Open issue</button> <a class="button" href="/code/{{$r.Repo.Name}}/issues">Cancel</a></div>
+  </div>
+</form>
+{{end}}
