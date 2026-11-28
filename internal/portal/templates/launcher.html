@@ -1,5 +1,14 @@
 {{define "content"}}
 <h1>Hi {{.Me.Name}}</h1>
+{{with .Welcome}}
+<div class="card welcomebanner">
+  <div class="grow"><b>Finish setting up Postern</b>
+    <div class="muted small">{{.Done}} of {{.Total}} steps done. It takes a few minutes, and you can change everything later.</div>
+    <div class="wbar" aria-hidden="true"><i style="width: {{.Pct}}%"></i></div></div>
+  <a class="button primary" href="/admin/welcome?step={{.Next}}">Continue</a>
+  <form method="post" action="/admin/welcome/skip"><button class="ghost small" title="Hide this. The guide stays under Settings.">Not now</button></form>
+</div>
+{{end}}
 <div class="tiles">
   {{range .Tiles}}
   <a class="tile" href="{{.URL}}">

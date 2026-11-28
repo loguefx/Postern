@@ -1,17 +1,62 @@
 {{define "title"}}Firewall · Postern{{end}}
 {{define "content"}}
-<h1>Firewall</h1>
-{{if .Enforce}}
-  <p class="flash {{if .Last.Err}}err{{else}}ok{{end}}"><b>Enforcing.</b>
-  {{if .Last.Err}}Last apply failed: {{.Last.Err}}{{else if not .Last.At.IsZero}}Rules last applied {{ago .Last.At}}.{{else}}Applying shortly…{{end}}</p>
-{{else}}
-  <p class="flash preview"><b>Preview mode.</b> These are the rules Postern would enforce. Nothing is blocked yet. Enforcement turns on when Postern runs on the box that routes your network (set <code>firewall.enforce: true</code> there).</p>
+<div class="pagehead2">
+  <div class="grow">
+    <h1>Firewall</h1>
+    <p class="muted">The rules Postern builds from your settings: who can reach what on your network.</p>
+  </div>
+  <button type="button" class="small" id="fw-tech" aria-pressed="false">Show technical details</button>
+</div>
+
+<div class="fwstatus">
+  <div class="card fwtile {{if .Enforce}}{{if .Last.Err}}bad{{else}}good{{end}}{{else}}warn{{end}}">
+    <span class="fwlabel">Mode</span>
+    <b>{{if .Enforce}}{{if .Last.Err}}Rules failed to apply{{else}}Enforcing{{end}}{{else}}Preview only{{end}}</b>
+    <span class="muted small">{{if .Enforce}}{{if .Last.Err}}{{.Last.Err}}{{else if not .Last.At.IsZero}}Postern is your router. Rules applied {{ago .Last.At}}.{{else}}Applying shortly…{{end}}{{else}}Nothing is blocked. Postern isn't your router, so these rules are a plan.{{end}}</span>
+  </div>
+  {{with .Net}}
+  <div class="card fwtile {{if eq .State "online"}}good{{else if eq .State "checking"}}{{else}}bad{{end}}">
+    <span class="fwlabel">Connection</span>
+    <b><i class="netdot {{.State}}" aria-hidden="true"></i> {{.Label}}</b>
+    <span class="muted small">{{.Detail}}{{if not .Checked.IsZero}} Checked {{ago .Checked}}.{{end}}</span>
+  </div>
+  {{end}}
+  <div class="card fwtile">
+    <span class="fwlabel">Rules</span>
+    <b>{{len .Plan.Rules}} rule{{if ne (len .Plan.Rules) 1}}s{{end}}</b>
+    <span class="muted small">{{if .Enforce}}Active now.{{else}}Would be active in gateway mode.{{end}} They update by themselves when you change devices, apps or networks.</span>
+  </div>
+</div>
+
+{{if not .Enforce}}
+<div class="card fwexplain">
+  <div class="grow">
+    <b>Why "preview only"?</b>
+    <p class="muted small">A firewall can only block traffic that passes through it. Right now your router passes traffic between devices directly, so Postern can block ads and sites (DNS) but not connections. To enforce these rules, Postern has to be your router (gateway mode). The setup guide explains how.</p>
+  </div>
+  <a class="button small" href="/admin/welcome?step=network">How to turn it on</a>
+</div>
 {{end}}
 {{range .Plan.Notes}}<p class="note small">{{.}}</p>{{end}}
 
-<h2 class="gap">Who can reach what</h2>
+<h2 class="gap">What the rules do</h2>
+<div class="fwgroups">
+{{range .Groups}}{{if .Rules}}
+  <section class="card fwgroup">
+    <div class="fwghead">
+      <div class="grow"><h3>{{.Title}} <span class="count">{{len .Rules}}</span></h3><p class="muted small">{{.Blurb}}</p></div>
+      {{if .Link}}<a class="button small" href="{{.Link}}">Change in {{.LinkText}}</a>{{end}}
+    </div>
+    <ul class="fwrules">
+      {{range .Rules}}<li>{{.Explain}}<code class="nft">{{.Nft}}</code></li>{{end}}
+    </ul>
+  </section>
+{{end}}{{end}}
+</div>
+
+<h2 class="gap">Who can reach each app</h2>
 {{if and .Plan.Access .Plan.Targets}}
-<div class="scroll">
+<div class="card flush"><div class="scroll">
 <table class="matrix">
   <thead><tr><th>Device</th>{{range .Plan.Targets}}<th>{{.App.Name}}</th>{{end}}</tr></thead>
   <tbody>
@@ -26,19 +71,25 @@
   {{end}}
   </tbody>
 </table>
-</div>
+</div></div>
 <p class="muted small">Click a ✓ or ✕ to see why.</p>
 {{else}}
 <p class="muted">Add some <a href="/admin/apps">apps</a> and let Postern find your <a href="/admin/network">devices</a> to see this.</p>
 {{end}}
 
-<h2 class="gap">Rules</h2>
-<ol class="rules">
-  {{range .Plan.Rules}}<li>{{.Explain}}<details><summary class="small muted">nftables</summary><code>{{.Nft}}</code></details></li>{{end}}
-</ol>
-<details class="gap">
+<details class="gap fwfull">
   <summary>Full nftables ruleset</summary>
   <div class="copyrow"><button type="button" class="small" data-copy="ruleset">Copy</button></div>
   <pre class="ruleset" id="ruleset">{{.Plan.Ruleset}}</pre>
 </details>
+<script>
+(function () {
+  var b = document.getElementById('fw-tech');
+  b.addEventListener('click', function () {
+    var on = document.body.classList.toggle('show-nft');
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.textContent = on ? 'Hide technical details' : 'Show technical details';
+  });
+})();
+</script>
 {{end}}

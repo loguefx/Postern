@@ -41,6 +41,7 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		if err := s.Pw.CheckPassword(s.userDN(uid), pass); err != nil {
 			log.Printf("login failed for %q from %s", uid, r.RemoteAddr)
 			ok = false
+			s.audit.add(auditEntry{User: uid, IP: clientIP(r), Area: "sign-in", Action: "Failed to sign in", Detail: "Wrong password."})
 		}
 	}
 	if !ok {
@@ -52,6 +53,7 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Sessions.Issue(w, r, uid)
 	s.Identities.Seen(clientIP(r), uid)
+	s.audit.add(auditEntry{User: uid, IP: clientIP(r), Area: "sign-in", Action: "Signed in", OK: true})
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 

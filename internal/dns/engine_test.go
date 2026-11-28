@@ -18,7 +18,7 @@ func lookup(t *testing.T, addr, name string) ([]net.IP, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return resolver(addr, "udp").LookupIP(ctx, "ip4", name)
+	return resolver(addr, "udp").LookupIP(ctx, "ip4", strings.TrimSuffix(name, ".")+".") // fully qualified: Linux would add search domains
 }
 
 func TestEngineRules(t *testing.T) {

@@ -190,6 +190,8 @@ func main() {
 	go srv.RunDNSRules(ctx)
 	go srv.RunEnforcer(ctx)
 	go srv.RunMirrors(ctx)
+	go srv.RunBackups(ctx)
+	go srv.RunNetCheck(ctx)
 	if sshSrv != nil {
 		sshSrv.Authorize, sshSrv.AfterPush = srv.SSHAuthorize, srv.SSHAfterPush
 	}

@@ -1,6 +1,6 @@
 {{define "title"}}{{.Person.DisplayName}} · Postern{{end}}
 {{define "content"}}
-<p><a href="/admin/people">← People</a></p>
+<p><a href="/admin/people">← Users</a></p>
 <h1>{{.Person.DisplayName}}</h1>
 <form method="post" action="/admin/people/{{.Person.ID}}/pause" class="pauseform person">
   {{if .Paused}}<span class="chip bad">⏸ Internet paused on all their devices{{if not .PausedForever}} until {{when .PausedUntil}}{{end}}</span> <button class="small primary" name="for" value="">▶ Resume</button>

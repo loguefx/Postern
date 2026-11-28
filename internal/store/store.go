@@ -81,6 +81,10 @@ type Device struct {
 	LastSeen  time.Time `json:"last_seen"`
 	// PausedUntil turns the device's internet off until then (Forever = until turned back on).
 	PausedUntil time.Time `json:"paused_until,omitempty"`
+	// Zone is the network (VLAN) the device belongs on; "" = the main network.
+	Zone string `json:"zone,omitempty"`
+	// OnlySee, if set, limits which devices (by MAC) this one may reach at home.
+	OnlySee []string `json:"only_see,omitempty"`
 }
 
 func (d Device) Label() string {
@@ -104,6 +108,43 @@ type State struct {
 	Notify        notify.Settings `json:"notify"`
 	// PausedPeople have no internet on any of their devices until the time given.
 	PausedPeople map[string]time.Time `json:"paused_people,omitempty"`
+	// Zones are your networks (VLANs); ZoneLinks say which may reach which.
+	Zones     []Zone     `json:"zones,omitempty"`
+	ZoneLinks []ZoneLink `json:"zone_links,omitempty"`
+
+	Features Features `json:"features"`
+	Backup   Backup   `json:"backup"`
+	Setup    Setup    `json:"setup"`
+}
+
+// Backup is where and how often Postern copies itself somewhere safe.
+type Backup struct {
+	Folder   string    `json:"folder,omitempty"` // a folder or mounted network share
+	Daily    bool      `json:"daily,omitempty"`
+	Keep     int       `json:"keep,omitempty"` // how many backups to keep in the folder; 0 = 7
+	LastAt   time.Time `json:"last_at,omitempty"`
+	LastFile string    `json:"last_file,omitempty"`
+	LastErr  string    `json:"last_err,omitempty"`
+}
+
+// KeepCount is how many backups stay in the folder.
+func (b Backup) KeepCount() int {
+	if b.Keep <= 0 {
+		return 7
+	}
+	return b.Keep
+}
+
+// Setup remembers the setup guide: which steps are done, and the choices made.
+type Setup struct {
+	Done    map[string]bool `json:"done,omitempty"`
+	Skipped bool            `json:"skipped,omitempty"` // the guide was closed for good
+	Mode    string          `json:"mode,omitempty"`    // "dns" (watch and filter) or "gateway" (Postern is the router)
+}
+
+// Features are optional parts of Postern, switched on in Settings.
+type Features struct {
+	VLANs bool `json:"vlans,omitempty"` // separate networks (VLANs) on the network map
 }
 
 // CodeSettings are choices for the Code section.
@@ -232,4 +273,12 @@ func NewID() string {
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+// Path is the file the state is saved in.
+func (s *Store) Path() string { return s.path }
+
+// Replace swaps in a whole state (used when restoring a backup) and saves it.
+func (s *Store) Replace(st State) error {
+	return s.Update(func(draft *State) error { *draft = st; return nil })
 }
