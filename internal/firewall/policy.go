@@ -25,6 +25,7 @@ type Input struct {
 	Members    map[string][]int // user id -> group ids
 	AdminGroup int
 	Identity   func(ip string) (user string, at time.Time, ok bool)
+	Now        time.Time // for pauses and bedtimes; zero = now
 }
 
 type Rule struct {
@@ -44,6 +45,7 @@ type DeviceAccess struct {
 	UserSource string // "owner" or "signed in"
 	Policy     store.Policy
 	Apps       []AppAccess
+	Restricted string // "Paused", "Bedtime (Kids)": no internet right now
 }
 
 type Target struct {
@@ -116,6 +118,11 @@ func Compile(ctx context.Context, in Input) Plan {
 				da.User, da.UserSource = u, "signed in"
 			}
 		}
+		now := in.Now
+		if now.IsZero() {
+			now = time.Now()
+		}
+		da.Restricted = st.Restriction(d, da.User, now)
 		for _, t := range p.Targets {
 			da.Apps = append(da.Apps, decide(in, da, t.App))
 		}
@@ -197,9 +204,13 @@ func rules(in Input, p Plan) ([]Rule, string) {
 	add := func(explain, nft string) { rs = append(rs, Rule{explain, nft}) }
 
 	byPolicy := map[store.Policy][]string{}
+	var restricted []string
 	for _, da := range p.Access {
 		if da.Device.IP != in.Self.String() {
 			byPolicy[da.Policy] = append(byPolicy[da.Policy], da.Device.IP)
+			if da.Restricted != "" {
+				restricted = append(restricted, da.Device.IP)
+			}
 		}
 	}
 
@@ -208,6 +219,10 @@ func rules(in Input, p Plan) ([]Rule, string) {
 	if in.Self.IsValid() {
 		add("Postern itself can always reach your apps (status checks, directory).",
 			"ip saddr "+in.Self.String()+" accept "+comment("Postern"))
+	}
+	if len(restricted) > 0 {
+		add(fmt.Sprintf("%d device(s) are paused or in bedtime: no internet until it ends (home network still works).", len(restricted)),
+			"ip saddr "+set(restricted)+" ip daddr != @lan drop "+comment("Paused or bedtime"))
 	}
 	if ips := byPolicy[store.PolicyBlocked]; len(ips) > 0 {
 		add(fmt.Sprintf("Block all traffic from %d device(s) in a Blocked category.", len(ips)),
@@ -264,7 +279,15 @@ func rules(in Input, p Plan) ([]Rule, string) {
 	for _, r := range rs {
 		b.WriteString("\t\t" + r.Nft + "\n")
 	}
-	b.WriteString("\t}\n}\n")
+	b.WriteString("\t}\n")
+	var counted []string
+	for _, da := range p.Access {
+		if da.Device.IP != "" && da.Device.IP != in.Self.String() {
+			counted = append(counted, da.Device.IP)
+		}
+	}
+	b.WriteString(accountChain(counted))
+	b.WriteString("}\n")
 	return rs, b.String()
 }
 

@@ -43,6 +43,13 @@ git push --set-upstream origin main</pre>
   <div class="grow"></div>
   {{if and $r.CanEdit $r.IsBranch}}<a class="button small" href="/code/{{$r.Repo.Name}}/new?ref={{$r.Ref}}{{with .Dir}}&amp;dir={{.}}{{end}}">+ New file</a>{{end}}
   <a class="button small" href="/code/{{$r.Repo.Name}}/commits?ref={{$r.Ref}}{{with .Dir}}&amp;path={{.}}{{end}}">History{{if not .Dir}} · {{.Count}}{{end}}</a>
+  <details class="labelpick dl">
+    <summary class="button small">Download ▾</summary>
+    <div class="card menu right">
+      <a href="/code/{{$r.Repo.Name}}/archive/{{$r.Ref}}.zip?ref={{$r.Ref}}">Download ZIP</a>
+      <a href="/code/{{$r.Repo.Name}}/archive/{{$r.Ref}}.tar.gz?ref={{$r.Ref}}">Download tar.gz</a>
+    </div>
+  </details>
 </div>
 
 <div class="card flush">

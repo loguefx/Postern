@@ -2,6 +2,11 @@
 {{define "content"}}
 <p><a href="/admin/people">← People</a></p>
 <h1>{{.Person.DisplayName}}</h1>
+<form method="post" action="/admin/people/{{.Person.ID}}/pause" class="pauseform person">
+  {{if .Paused}}<span class="chip bad">⏸ Internet paused on all their devices{{if not .PausedForever}} until {{when .PausedUntil}}{{end}}</span> <button class="small primary" name="for" value="">▶ Resume</button>
+  {{else}}<label class="sr" for="ppause">Pause for</label><select id="ppause" name="for"><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="morning">Until 7:00</option><option value="forever">Until I turn it back on</option></select>
+  <button class="small">⏸ Pause internet on all their devices</button>{{end}}
+</form>
 <p class="muted">{{.Person.ID}}{{with .Person.Email}} · {{.}}{{end}}{{if .Person.Owner}} · <span class="chip owner">Recovery account</span>{{end}}</p>
 <div class="cols">
   <section class="card">

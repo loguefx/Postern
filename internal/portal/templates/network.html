@@ -11,7 +11,9 @@
       <select name="policy" aria-label="What devices in {{.Category.Name}} may do">{{$p := .Category.Policy}}{{range $.Policies}}<option value="{{.}}"{{if eq . $p}} selected{{end}}>{{.Label}}</option>{{end}}</select>
       <div class="catactions"><span class="muted small">{{.Count}} device{{if ne .Count 1}}s{{end}}</span>
         <button class="small">Save</button>
+        <a class="button small" href="/admin/categories/{{.Category.ID}}/rules" title="Blocked sites and bedtime">Rules{{if .Category.Rules.Bedtime}} 🌙{{end}}</a>
         <button class="small link" formaction="/admin/categories/{{.Category.ID}}/delete">Delete</button></div>
+      {{if or .Category.Rules.Block .Category.Rules.Bedtime}}<div class="muted small">{{with .Category.Rules.Block}}blocks {{len .}} group{{if ne (len .) 1}}s{{end}}/sites{{end}}{{with .Category.Rules.Bedtime}} · bedtime {{.Describe}}{{end}}</div>{{end}}
     </form>
     {{else}}
     <p class="muted small">No categories yet. Try "Servers", "Smart home" or "Guests".</p>
@@ -39,7 +41,7 @@
 <h2 class="gap">All devices</h2>
 <div class="scroll">
 <table class="list">
-  <thead><tr><th>Device</th><th>Category</th><th>Whose</th><th>Last seen</th></tr></thead>
+  <thead><tr><th>Device</th><th>Category</th><th>Whose</th><th>Last seen</th><th><span class="sr">Pause</span></th></tr></thead>
   <tbody>
   {{range .Devices}}
     <tr>
@@ -49,9 +51,20 @@
         <div class="muted small">{{.Policy.Label}}</div></td>
       <td>{{if .Owner}}{{.Owner}}{{else if .SignedIn}}{{.SignedIn}} <span class="muted small">(signed in)</span>{{else}}<span class="muted">Unknown</span>{{end}}</td>
       <td class="small nowrap">{{ago .Device.LastSeen}}</td>
+      <td class="actions"><details class="labelpick pausemenu">
+          <summary class="button small">{{if .Restricted}}{{if hasPrefix .Restricted "Paused"}}⏸ Paused{{else}}🌙 Bedtime{{end}}{{else}}Pause{{end}} ▾</summary>
+          <form method="post" action="/admin/devices/{{.Device.MAC}}/pause" class="card menu right">
+            <input type="hidden" name="back" value="/admin/network">
+            {{if not .PausedUntil.IsZero}}<button name="for" value="">▶ Resume now</button>{{end}}
+            <button name="for" value="30">30 minutes</button><button name="for" value="60">1 hour</button>
+            <button name="for" value="120">2 hours</button><button name="for" value="morning">Until 7:00</button>
+            <button name="for" value="forever">Until I turn it back on</button>
+          </form>
+        </details>
+        {{with .Restricted}}<div class="muted small right">{{.}}</div>{{end}}</td>
     </tr>
   {{else}}
-    <tr><td colspan="4" class="muted">No devices found yet. The first scan takes about a minute.</td></tr>
+    <tr><td colspan="5" class="muted">No devices found yet. The first scan takes about a minute.</td></tr>
   {{end}}
   </tbody>
 </table>

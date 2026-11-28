@@ -2,7 +2,15 @@
 {{define "content"}}
 <p><a href="/admin/network">← Devices</a></p>
 <h1>{{.Device.Label}}</h1>
-<p><a class="chip" href="/admin/traffic/device/{{.Device.IP}}">See what it looks up →</a></p>
+<div class="devacts">
+  <a class="button small" href="/admin/traffic/device/{{.Device.IP}}">See what it looks up →</a>
+  <form method="post" action="/admin/devices/{{.Device.MAC}}/pause" class="pauseform">
+    <input type="hidden" name="back" value="/admin/devices/{{.Device.MAC}}">
+    {{if .PausedNow}}<span class="chip bad">⏸ Paused{{if .PausedForever}}{{else}} until {{when .Device.PausedUntil}}{{end}}</span> <button class="small primary" name="for" value="">▶ Resume</button>
+    {{else}}<label class="sr" for="pausefor">Pause for</label><select id="pausefor" name="for"><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="morning">Until 7:00</option><option value="forever">Until I turn it back on</option></select>
+    <button class="small">⏸ Pause internet</button>{{end}}
+  </form>
+</div>
 <p class="muted">{{.Device.IP}} · {{.Device.MAC}}{{with .Device.Hostname}} · {{.}}{{end}} · first seen {{when .Device.FirstSeen}}, last seen {{ago .Device.LastSeen}}</p>
 <div class="cols">
   <section class="card">

@@ -16,12 +16,14 @@ import (
 )
 
 type deviceRow struct {
-	Device     store.Device
-	Category   string
-	Policy     store.Policy
-	Owner      string // display name
-	SignedIn   string // person signed in to Postern from it recently
-	SignedInAt time.Time
+	Device      store.Device
+	Category    string
+	Policy      store.Policy
+	Owner       string // display name
+	SignedIn    string // person signed in to Postern from it recently
+	SignedInAt  time.Time
+	Restricted  string // "Paused", "Bedtime (Kids)"
+	PausedUntil time.Time
 }
 
 type categoryRow struct {
@@ -50,6 +52,12 @@ func (s *Server) networkPage(w http.ResponseWriter, r *http.Request, u *user) {
 		if who, at, ok := s.Identities.Lookup(d.IP); ok {
 			row.SignedIn, row.SignedInAt = orID(names[who], who), at
 		}
+		user := d.Owner
+		if user == "" {
+			user, _, _ = s.Identities.Lookup(d.IP)
+		}
+		row.Restricted = st.Restriction(d, user, time.Now())
+		row.PausedUntil = d.PausedUntil
 		counts[d.Category]++
 		rows = append(rows, row)
 	}
@@ -185,7 +193,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request, u *user) {
 	st := s.Store.View()
 	s.render(w, r, u, http.StatusOK, "device.html", map[string]any{
 		"Device": d, "Categories": st.Categories, "People": people, "Access": access,
-		"Policy": st.PolicyFor(d),
+		"Policy": st.PolicyFor(d), "PausedNow": d.PausedUntil.After(time.Now()), "PausedForever": d.PausedUntil.Equal(store.Forever),
 	})
 }
 
@@ -239,7 +247,7 @@ func (s *Server) plan(ctx context.Context, v *dirView) firewall.Plan {
 	return firewall.Compile(ctx, firewall.Input{
 		LAN: s.LAN, Self: s.Self, State: s.Store.View(),
 		GroupNames: v.names(), Members: v.members(), AdminGroup: v.Admins,
-		Identity: s.Identities.Lookup,
+		Identity: s.Identities.Lookup, Now: time.Now(),
 	})
 }
 
@@ -283,6 +291,11 @@ func (s *Server) RunEnforcer(ctx context.Context) {
 				s.fwMu.Lock()
 				s.lastApply = res
 				s.fwMu.Unlock()
+			}
+			if s.Usage != nil {
+				if c, err := firewall.Counters(ctx); err == nil {
+					s.Usage.Add(time.Now(), c)
+				}
 			}
 		}
 		select {

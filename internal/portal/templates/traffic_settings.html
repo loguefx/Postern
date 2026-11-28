@@ -1,0 +1,102 @@
+{{define "title"}}DNS settings · Postern{{end}}
+{{define "content"}}
+<p><a href="/admin/traffic">← Traffic</a></p>
+<h1>DNS settings</h1>
+<p class="muted">How Postern answers your network's lookups: what it blocks, the names it knows, and where it asks about everything else.</p>
+{{if .Status.Err}}<p class="flash err"><b>Postern's DNS isn't running.</b> {{.Status.Err}}</p>{{end}}
+
+<section class="card" id="lists">
+  <div class="sechead"><h2>Block lists</h2>
+    <form method="post" action="/admin/traffic/lists/update"><button class="small">Update all now</button></form></div>
+  <p class="muted small">Lists of ad, tracker and malware sites, kept up to date by the people who make them. Postern downloads the ones you turn on and refreshes them every day. If a list blocks something you need, <a href="#allow">allow it</a>.</p>
+  <div class="listgrid">
+  {{range .Lists}}
+    <div class="listrow{{if .Enabled}} on{{end}}">
+      <form method="post" action="/admin/traffic/lists" class="toggle">
+        <input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="enabled" value="{{if .Enabled}}0{{else}}1{{end}}">
+        <button class="switch{{if .Enabled}} on{{end}}" role="switch" aria-checked="{{if .Enabled}}true{{else}}false{{end}}" aria-label="{{.Name}}"><i></i></button>
+      </form>
+      <div class="grow">
+        <b>{{.Name}}</b> {{with .Kind}}<span class="tag {{if eq . "threats"}}deleted{{else if eq . "ads"}}renamed{{else}}modified{{end}}">{{.}}</span>{{end}}
+        <div class="muted small">{{if .Enabled}}{{if .Updated.IsZero}}not downloaded yet{{else}}{{num .Count}} sites · updated {{ago .Updated}}{{end}}{{else}}off{{end}}{{with .Err}} · <span class="bad">{{.}}</span>{{end}}</div>
+      </div>
+      {{if .Enabled}}<form method="post" action="/admin/traffic/lists/update"><input type="hidden" name="id" value="{{.ID}}"><button class="small ghost" title="Update now">↻</button></form>{{end}}
+      {{if hasPrefix .ID "custom-"}}<form method="post" action="/admin/traffic/lists/delete" data-confirm="Delete {{.Name}}?"><input type="hidden" name="id" value="{{.ID}}"><button class="small ghost" title="Delete">✕</button></form>{{end}}
+    </div>
+  {{end}}
+  </div>
+  <details class="gap"><summary>Add another list</summary>
+    <form method="post" action="/admin/traffic/lists/add" class="inline">
+      <input name="name" placeholder="Name" required maxlength="60" aria-label="List name">
+      <input name="url" placeholder="https://… (hosts file or one domain per line)" required aria-label="List address">
+      <button class="primary">Add</button>
+    </form>
+  </details>
+</section>
+
+<div class="cols gap">
+  <section class="card" id="allow">
+    <h2>Always allowed</h2>
+    <p class="muted small">Sites here are never blocked, whatever a list says (and everything under them: allowing <b>example.com</b> allows <b>www.example.com</b>).</p>
+    <form method="post" action="/admin/traffic/allow" class="inline">
+      <input type="hidden" name="back" value="/admin/traffic/settings#allow">
+      <input name="domain" placeholder="example.com" aria-label="Site to allow" spellcheck="false"><button>Allow</button>
+    </form>
+    <ul class="blocklist">
+    {{range .Allowed}}<li><span class="site">{{.}}</span><form method="post" action="/admin/traffic/unallow"><input type="hidden" name="domain" value="{{.}}"><button class="link small">Remove</button></form></li>
+    {{else}}<li class="muted small">Nothing yet.</li>{{end}}
+    </ul>
+  </section>
+
+  <section class="card" id="upstreams">
+    <h2>Where lookups go {{if .Encrypted}}<span class="tag added">🔒 encrypted</span>{{else}}<span class="tag modified">not encrypted</span>{{end}}</h2>
+    <p class="muted small">For sites Postern doesn't know or block, it asks these servers.{{if not .Encrypted}} Right now your internet provider can see every lookup; pick an encrypted option to stop that.{{end}}</p>
+    <div class="presets">
+    {{range .Presets}}
+      <form method="post" action="/admin/traffic/upstreams"><input type="hidden" name="preset" value="{{.Name}}">
+        <button class="preset" title="{{.Note}}"><b>{{.Name}}</b>{{with .Note}}<span class="muted small">{{.}}</span>{{end}}</button></form>
+    {{end}}
+    </div>
+    <details class="gap"><summary>Choose your own <span class="muted">(advanced)</span></summary>
+      <form method="post" action="/admin/traffic/upstreams">
+        <label><span class="sr">Upstream servers</span><textarea name="upstreams" rows="3" class="mono" spellcheck="false">{{.Upstreams}}</textarea>
+          <small class="muted">One per line, tried in order: <code>1.1.1.1</code> (plain), <code>https://1.1.1.1/dns-query</code> (DNS over HTTPS) or <code>tls://9.9.9.9#dns.quad9.net</code> (DNS over TLS).</small></label>
+        <button>Save</button>
+      </form>
+    </details>
+  </section>
+</div>
+
+<div class="cols gap">
+  <section class="card" id="names">
+    <h2>Names for your home</h2>
+    <p class="muted small">Postern answers these itself, so <code>http://jellyfin.{{.Suffix}}</code> works on every device, with no IP addresses to remember.</p>
+    <form method="post" action="/admin/traffic/names">
+      <label>Names end in<input name="suffix" value="{{.Suffix}}" maxlength="40" spellcheck="false"></label>
+      <label class="check"><input type="checkbox" name="auto" value="1"{{if .AutoNames}} checked{{end}}> Name apps and devices automatically (from their names in Postern)</label>
+      <button>Save</button>
+    </form>
+    <h3 class="gap">Add a name</h3>
+    <form method="post" action="/admin/traffic/records" class="inline">
+      <input name="name" placeholder="nas" aria-label="Name" spellcheck="false"><input name="ip" placeholder="192.168.1.10" aria-label="Address"><button>Add</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Names Postern knows</h2>
+    <div class="tablebox"><table class="list small">
+      <tbody>
+      {{range .Names}}<tr><td class="mono">{{.Name}}</td><td class="mono">{{.IP}}</td><td class="muted">{{.From}}</td>
+        <td class="actions">{{if eq .From "added by you"}}<form method="post" action="/admin/traffic/records/delete"><input type="hidden" name="name" value="{{.Name}}"><button class="link small">Remove</button></form>{{end}}</td></tr>
+      {{else}}<tr><td class="muted">None yet. Name a device on the Network page, or add one.</td></tr>{{end}}
+      </tbody>
+    </table></div>
+  </section>
+</div>
+
+<section class="card gap" id="cache">
+  <div class="sechead"><h2>Memory</h2>
+    <form method="post" action="/admin/traffic/cache/flush"><button class="small">Clear</button></form></div>
+  <p class="muted small">Postern remembers answers for as long as the site allows, so repeat lookups are instant and don't leave the house.
+    {{with .Cache}}It remembers {{num .Entries}} answers{{if add (int .Hits) (int .Misses)}}, and answered {{pct (int .Hits) (add (int .Hits) (int .Misses))}} of lookups from memory since it started{{end}}.{{end}}</p>
+</section>
+{{end}}

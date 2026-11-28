@@ -23,7 +23,9 @@ import (
 	"postern/internal/directory"
 	"postern/internal/dns"
 	"postern/internal/firewall"
+	"postern/internal/keys"
 	"postern/internal/repos"
+	"postern/internal/sshgit"
 	"postern/internal/store"
 )
 
@@ -144,6 +146,13 @@ func newCodeEnv(t *testing.T) *codeEnv {
 	}
 	dnsSrv := &dns.Server{Listen: "127.0.0.1:0", OnQuery: act.Record}
 	dnsSrv.SetRules(nil, nil)
+	gitKeys, err := keys.Open(filepath.Join(tmp, "keys.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sshSrv := &sshgit.Server{Listen: "127.0.0.1:0", HostKey: filepath.Join(tmp, "hostkey"), Keys: gitKeys, Repos: rs}
+	dnsLists, _ := dns.OpenLists(filepath.Join(tmp, "dns", "lists"))
+	usage, _ := firewall.OpenUsage(filepath.Join(tmp, "bandwidth"), 24*time.Hour)
 	runner := actions.New(rs, "shell")
 	runCtx, stopRunner := context.WithCancel(context.Background())
 	t.Cleanup(stopRunner)
@@ -152,12 +161,22 @@ func newCodeEnv(t *testing.T) *codeEnv {
 	s, err := New(cfg, Deps{
 		Dir: directory.NewClient(lldap.URL, "admin", "x"), Pw: directory.Passworder{URL: ldapURL},
 		Sessions: sessions, Identities: firewall.NewIdentities(), Repos: rs,
-		Store: st, DNS: dnsSrv, DNSActivity: act, Actions: runner,
+		Store: st, DNS: dnsSrv, DNSActivity: act, Actions: runner, Keys: gitKeys, SSH: sshSrv,
+		DNSLists: dnsLists, Usage: usage,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.setupDone.Store(true)
+	sshSrv.Authorize, sshSrv.AfterPush = s.SSHAuthorize, s.SSHAfterPush
+	runner.OnFinish = s.RunFinished
+	go sshSrv.ListenAndServe(runCtx)
+	for i := 0; i < 100; i++ {
+		if a, _ := sshSrv.Status(); a != "" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	e := &codeEnv{s: s, t: t, srv: httptest.NewServer(s.Handler()), cookies: map[string]*http.Cookie{}, work: filepath.Join(tmp, "work")}
 	t.Cleanup(e.srv.Close)
 	for id := range testUsers {
@@ -291,7 +310,7 @@ func TestCodeEndToEnd(t *testing.T) {
 
 	// The commit page shows added, removed and untouched lines.
 	st, body = e.req("bob", "GET", "/code/demo/commit/"+head, nil)
-	must(t, st, body, 200, "1 file changed", "+2", "−1", `<tr class="add">`, `<tr class="del">`, `<tr class="ctx">`, "src/app.go")
+	must(t, st, body, 200, "1 file changed", "+2", "−1", `<tr class="add"`, `<tr class="del"`, `<tr class="ctx"`, "src/app.go")
 	st, body = e.req("bob", "GET", "/code/demo/commit/"+head+"?view=split&context=all", nil)
 	must(t, st, body, 200, "diff split", `class="code del"`, `class="code add"`, "Show only changes")
 

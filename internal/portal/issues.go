@@ -43,6 +43,8 @@ func (s *Server) issueRoutes(mux *http.ServeMux) {
 	r("POST /code/{repo}/pulls", s.pullCreate)
 	r("GET /code/{repo}/pulls/{n}", s.pullPage)
 	r("POST /code/{repo}/pulls/{n}/merge", s.pullMerge)
+	r("POST /code/{repo}/pulls/{n}/comments", s.pullLineComment)
+	r("POST /code/{repo}/pulls/{n}/review", s.pullReview)
 }
 
 // md renders Markdown for this repository: #12 links to its issues.
@@ -152,6 +154,11 @@ func (s *Server) issueCreate(w http.ResponseWriter, r *http.Request, u *user, rc
 		fail(w, r, "/code/"+rc.Repo.Name+"/issues", "Couldn't save: "+err.Error())
 		return
 	}
+	if m, err := s.Repos.ReadMeta(rc.Repo.Name); err == nil {
+		if is := m.Issue(n); is != nil {
+			s.notifyIssue(rc, is, u, "issue_opened", fmt.Sprintf("%s opened #%d %s", u.Name, n, title), body)
+		}
+	}
 	done(w, r, fmt.Sprintf("/code/%s/issues/%d", rc.Repo.Name, n), "Opened issue #"+strconv.Itoa(n)+".")
 }
 
@@ -227,6 +234,9 @@ func (s *Server) issueComment(w http.ResponseWriter, r *http.Request, u *user, r
 	if err != nil {
 		fail(w, r, back, "Couldn't save: "+err.Error())
 		return
+	}
+	if body != "" {
+		s.notifyIssue(rc, is, u, "comment", fmt.Sprintf("%s commented on #%d %s", u.Name, is.Number, is.Title), body)
 	}
 	http.Redirect(w, r, back+"#bottom", http.StatusSeeOther)
 }
@@ -371,6 +381,11 @@ func (s *Server) pullCreate(w http.ResponseWriter, r *http.Request, u *user, rc 
 	if sha, ok := s.Repos.BranchExists(r.Context(), rc.Repo.Name, head); ok && s.Actions != nil {
 		s.Actions.Trigger(rc.Repo.Name, actionsEvent{Kind: "pull_request", Branch: head, Base: base, SHA: sha, Actor: u.ID, PR: n, Title: title})
 	}
+	if m, err := s.Repos.ReadMeta(rc.Repo.Name); err == nil {
+		if is := m.Issue(n); is != nil {
+			s.notifyIssue(rc, is, u, "pr_opened", fmt.Sprintf("%s opened #%d %s (%s → %s)", u.Name, n, title, head, base), body)
+		}
+	}
 	done(w, r, fmt.Sprintf("/code/%s/pulls/%d", rc.Repo.Name, n), "Opened pull request #"+strconv.Itoa(n)+".")
 }
 
@@ -423,8 +438,12 @@ func (s *Server) pullPage(w http.ResponseWriter, r *http.Request, u *user, rc *r
 			data["Status"] = rc.Meta.CheckStatus(headSHA)
 			data["MergeMsg"] = fmt.Sprintf("Merge pull request #%d from %s\n\n%s", is.Number, pr.Head, is.Title)
 			data["SquashMsg"] = squashMessage(is, cs)
+			data["Blockers"] = mergeBlockers(rc.Meta, is, headSHA)
+			data["Protection"] = rc.Meta.Protected(pr.Base)
 		}
 		if tab == "files" {
+			data["LineComments"] = lineComments(rc, is, headSHA)
+			data["ReviewOpen"] = r.URL.Query().Get("review") == "1"
 			view, whole, n, links := diffOptions(w, r)
 			d, err := s.Repos.Diff(ctx, rc.Repo.Name, mb, headSHA, n)
 			if err != nil {
@@ -458,6 +477,10 @@ func (s *Server) pullMerge(w http.ResponseWriter, r *http.Request, u *user, rc *
 		return
 	}
 	pr := is.PR
+	if blockers := mergeBlockers(rc.Meta, is, r.FormValue("head_sha")); len(blockers) > 0 {
+		fail(w, r, back, pr.Base+" is protected. "+strings.Join(blockers, " "))
+		return
+	}
 	squash := r.FormValue("method") == "squash"
 	msg := strings.TrimSpace(r.FormValue("message"))
 	if msg == "" {
@@ -523,6 +546,7 @@ func (s *Server) pullMerge(w http.ResponseWriter, r *http.Request, u *user, rc *
 		changes = append(changes, repos.RefChange{Branch: pr.Head, Old: headSHA})
 	}
 	s.afterPush(rc.Repo.Name, changes, u)
+	s.notifyIssue(rc, is, u, "pr_merged", fmt.Sprintf("%s merged #%d %s into %s", u.Name, is.Number, is.Title, pr.Base), "")
 	note := "Merged into " + pr.Base + "."
 	if deleted {
 		note += " Deleted " + pr.Head + "."
@@ -531,4 +555,109 @@ func (s *Server) pullMerge(w http.ResponseWriter, r *http.Request, u *user, rc *
 		note += fmt.Sprintf(" Closed %d linked issue(s).", len(closes))
 	}
 	done(w, r, back, note)
+}
+
+// ---- code review ----
+
+type lineCommentView struct {
+	ID         int
+	Path, Side string
+	Line       int
+	Author     string
+	Ago        string
+	HTML       template.HTML
+	Outdated   bool
+}
+
+func lineComments(rc *repoCtx, is *repos.Issue, headSHA string) []lineCommentView {
+	out := []lineCommentView{}
+	for _, e := range is.Events {
+		if e.Kind == "line_comment" {
+			out = append(out, lineCommentView{ID: e.ID, Path: e.Path, Side: e.Side, Line: e.Line, Author: e.AuthorName,
+				Ago: ago(e.T), HTML: rc.MD(e.Body), Outdated: e.Commit != headSHA})
+		}
+	}
+	return out
+}
+
+func nextEventID(is *repos.Issue) int {
+	n := 0
+	for _, e := range is.Events {
+		if e.ID > n {
+			n = e.ID
+		}
+	}
+	return n + 1
+}
+
+func (s *Server) pullLineComment(w http.ResponseWriter, r *http.Request, u *user, rc *repoCtx) {
+	is, ok := s.issueFrom(w, r, u, rc)
+	if !ok || !is.IsPR() {
+		return
+	}
+	back := issueURL(rc.Repo.Name, is) + "?tab=files"
+	body := strings.TrimSpace(r.FormValue("body"))
+	path, okPath := repos.CleanPath(r.FormValue("path"))
+	line, _ := strconv.Atoi(r.FormValue("line"))
+	side := r.FormValue("side")
+	if body == "" || len(body) > maxBody || !okPath || path == "" || line < 1 || (side != "new" && side != "old") {
+		fail(w, r, back, "Write a comment for that line.")
+		return
+	}
+	code := r.FormValue("code")
+	if len(code) > 400 {
+		code = code[:400]
+	}
+	var id int
+	s.Repos.UpdateMeta(rc.Repo.Name, func(m *repos.Meta) error {
+		x := m.Issue(is.Number)
+		e := eventFor(u, "line_comment", body)
+		e.ID, e.Path, e.Line, e.Side, e.Commit, e.Code = nextEventID(x), path, line, side, r.FormValue("commit"), code
+		id = e.ID
+		x.Events = append(x.Events, e)
+		x.Updated = time.Now()
+		return nil
+	})
+	s.notifyIssue(rc, is, u, "comment", fmt.Sprintf("%s commented on %s line %d", u.Name, path, line), body)
+	http.Redirect(w, r, fmt.Sprintf("%s#c%d", back, id), http.StatusSeeOther)
+}
+
+func (s *Server) pullReview(w http.ResponseWriter, r *http.Request, u *user, rc *repoCtx) {
+	is, ok := s.issueFrom(w, r, u, rc)
+	if !ok || !is.IsPR() {
+		return
+	}
+	back := issueURL(rc.Repo.Name, is)
+	state := r.FormValue("state")
+	body := strings.TrimSpace(r.FormValue("body"))
+	switch state {
+	case "approved", "changes_requested":
+		if is.Author == u.ID {
+			fail(w, r, back+"?tab=files", "You can't approve or request changes on your own pull request. Leave a comment instead.")
+			return
+		}
+	case "commented":
+		if body == "" {
+			fail(w, r, back+"?tab=files&review=1", "Write something, or choose Approve or Request changes.")
+			return
+		}
+	default:
+		fail(w, r, back+"?tab=files", "Pick Comment, Approve or Request changes.")
+		return
+	}
+	if len(body) > maxBody {
+		fail(w, r, back, "That review is too long.")
+		return
+	}
+	s.Repos.UpdateMeta(rc.Repo.Name, func(m *repos.Meta) error {
+		x := m.Issue(is.Number)
+		e := eventFor(u, "review", body)
+		e.ID, e.State, e.Commit = nextEventID(x), state, r.FormValue("commit")
+		x.Events = append(x.Events, e)
+		x.Updated = time.Now()
+		return nil
+	})
+	word := map[string]string{"approved": "approved", "changes_requested": "requested changes on", "commented": "reviewed"}[state]
+	s.notifyIssue(rc, is, u, "review", fmt.Sprintf("%s %s #%d %s", u.Name, word, is.Number, is.Title), body)
+	done(w, r, back, "Review submitted.")
 }

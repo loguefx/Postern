@@ -15,6 +15,7 @@
   <div class="stat"><span class="muted small">Lookups</span><span class="big">{{num .Sum.Total}}</span></div>
   <div class="stat"><span class="muted small">Blocked</span><span class="big">{{num .Sum.Blocked}}</span><span class="muted small">{{pct .Sum.Blocked .Sum.Total}} of lookups</span></div>
   <div class="stat"><span class="muted small">Sites</span><span class="big">{{len .Sum.Sites}}{{if ge (len .Sum.Sites) 50}}+{{end}}</span></div>
+  {{with .Data}}<div class="stat"><span class="muted small">Data used</span><span class="big">↓ {{.Down}}</span><span class="muted small">↑ {{.Up}} uploaded</span></div>{{end}}
 </div>
 
 {{template "lookupchart" .}}
@@ -38,7 +39,7 @@
       <tbody>
       {{range .Recent}}
         <tr{{if .Blocked}} class="blockedrow"{{end}}><td class="nowrap mono">{{clock .T}}</td><td class="mono wrapname">{{.Name}} <span class="muted">{{.Type}}</span></td>
-          <td>{{if .Blocked}}<span class="chip bad">blocked</span>{{else if eq .Result "ok"}}<span class="muted">{{.Ms}} ms</span>{{else}}<span class="chip warn">{{.Result}}</span>{{end}}</td></tr>
+          <td>{{if .Blocked}}<span class="chip bad" title="{{.BlockedBy}}">blocked</span>{{else if .Local}}<span class="muted">home name</span>{{else if .Cached}}<span class="muted">memory</span>{{else if eq .Result "ok"}}<span class="muted">{{.Ms}} ms</span>{{else}}<span class="chip warn">{{.Result}}</span>{{end}}</td></tr>
       {{else}}
         <tr><td colspan="3" class="muted">No lookups since Postern started.</td></tr>
       {{end}}

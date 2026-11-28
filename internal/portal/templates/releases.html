@@ -1,0 +1,38 @@
+{{define "title"}}Releases · {{.R.Repo.Name}} · Postern{{end}}
+{{define "content"}}{{$r := .R}}
+{{template "repohead" .}}
+<div class="toolbar">
+  <nav class="segs" aria-label="Releases and tags">
+    <a class="seg" href="/code/{{$r.Repo.Name}}/releases" aria-current="true">Releases</a>
+    <a class="seg" href="/code/{{$r.Repo.Name}}/tags">Tags <span class="count">{{.TagCount}}</span></a>
+  </nav>
+  <div class="grow"></div>
+  {{if not $r.Empty}}<a class="button primary" href="/code/{{$r.Repo.Name}}/releases/new">Draft a release</a>{{end}}
+</div>
+{{range .Releases}}
+<article class="card release" id="r{{.ID}}">
+  <header class="relhead">
+    <div>
+      <h2>{{.Title}} {{if .Latest}}<span class="tag added">Latest</span>{{end}}{{if .Prerelease}}<span class="tag renamed">Pre-release</span>{{end}}</h2>
+      <p class="muted small"><span class="mono">🏷 {{.Tag}}</span>{{with .Commit}} · <a class="sha" href="/code/{{$r.Repo.Name}}/commit/{{.}}">{{shortsha .}}</a>{{end}} · {{.AuthorName}} released this {{ago .Created}}</p>
+    </div>
+    {{if or (eq .Author $.Me.ID) $.Me.IsAdmin}}
+    <form method="post" action="/code/{{$r.Repo.Name}}/releases/{{.ID}}/delete" data-confirm="Delete the release {{.Title}}? The tag stays."><button class="small ghost">Delete</button></form>
+    {{end}}
+  </header>
+  {{with .Notes}}<div class="md">{{$r.MD .}}</div>{{end}}
+  <h3 class="gap">Downloads</h3>
+  <ul class="assets">
+    {{range .Assets}}<li><a href="/code/{{$r.Repo.Name}}/releases/{{$.ID}}/files/{{.Name}}">📦 {{.Name}}</a> <span class="muted small">{{size .Size}}</span></li>{{end}}
+    <li><a href="/code/{{$r.Repo.Name}}/archive/{{.Tag}}.zip?ref={{.Tag}}">Source code (zip)</a></li>
+    <li><a href="/code/{{$r.Repo.Name}}/archive/{{.Tag}}.tar.gz?ref={{.Tag}}">Source code (tar.gz)</a></li>
+  </ul>
+</article>
+{{else}}
+<div class="card emptylist">
+  <p><b>No releases yet</b></p>
+  <p class="muted small">A release marks a version of your code (like v1.0.0) with notes on what changed and files to download.</p>
+  {{if not $r.Empty}}<p><a class="button primary" href="/code/{{$r.Repo.Name}}/releases/new">Draft the first release</a></p>{{end}}
+</div>
+{{end}}
+{{end}}

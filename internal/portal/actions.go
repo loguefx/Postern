@@ -62,6 +62,9 @@ func (s *Server) afterPush(repo string, changes []repos.RefChange, u *user) {
 	if err != nil {
 		return
 	}
+	if len(changes) > 0 {
+		s.pushMirror(repo)
+	}
 	for _, c := range changes {
 		if c.New == "" {
 			continue

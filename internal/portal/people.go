@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"postern/internal/directory"
 	"postern/internal/store"
@@ -192,7 +193,9 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request, u *user) {
 	case self:
 		note = "You can't remove yourself."
 	}
+	until := s.Store.View().PausedPeople[id]
 	s.render(w, r, u, http.StatusOK, "person.html", map[string]any{
+		"Paused": until.After(time.Now()), "PausedUntil": until, "PausedForever": until.Equal(store.Forever),
 		"Person": row, "Groups": groups, "Apps": apps, "Devices": devices, "Note": note,
 		"CanDelete": !self && id != "admin",
 	})

@@ -90,7 +90,7 @@ func (s *Server) codeList(w http.ResponseWriter, r *http.Request, u *user) {
 		log.Printf("repos: %v", err)
 	}
 	var names map[int]string
-	data := map[string]any{"GitMissing": !s.Repos.Available()}
+	data := map[string]any{"GitMissing": !s.Repos.Available(), "TokensOnly": s.Store.View().Code.TokensOnly}
 	if u.IsAdmin() {
 		if v, err := s.loadDir(r.Context()); err == nil {
 			names = v.names()
@@ -112,6 +112,9 @@ func (s *Server) codeList(w http.ResponseWriter, r *http.Request, u *user) {
 		rows = append(rows, row)
 	}
 	data["Repos"] = rows
+	if u.IsAdmin() {
+		data["Imports"] = s.imp.list()
+	}
 	s.render(w, r, u, http.StatusOK, "code.html", data)
 }
 
@@ -124,6 +127,21 @@ func (s *Server) codeCreate(w http.ResponseWriter, r *http.Request, u *user) {
 		return
 	case utf8.RuneCountInString(desc) > 200:
 		fail(w, r, "/code", "Keep the description under 200 characters.")
+		return
+	}
+	if src := strings.TrimSpace(r.FormValue("import_url")); src != "" {
+		addr, err := repos.CheckRemote(src)
+		if err != nil {
+			fail(w, r, "/code", err.Error()+".")
+			return
+		}
+		if _, err := s.Repos.Get(r.Context(), name); err == nil || s.importing(name) {
+			fail(w, r, "/code", "There's already a repository called "+name+".")
+			return
+		}
+		s.startImport(name, desc, formInts(r, "group"), repos.Mirror{URL: addr, Username: strings.TrimSpace(r.FormValue("import_user")),
+			Token: r.FormValue("import_token")}, r.FormValue("mirror") == "1")
+		done(w, r, "/code", "Importing "+name+" from "+addr+". This page shows when it's ready.")
 		return
 	}
 	if err := s.Repos.Create(r.Context(), name, desc, formInts(r, "group")); err != nil {
@@ -149,6 +167,7 @@ type repoCtx struct {
 	IsBranch bool
 	Empty    bool
 	CloneURL string
+	SSHURL   string
 	CanEdit  bool
 	Tab      string
 
@@ -180,7 +199,7 @@ func (s *Server) withRepo(h repoHandler) userHandler {
 			return
 		}
 		ctx := r.Context()
-		rc := &repoCtx{Repo: rp, CloneURL: cloneURL(r, rp.Name), CanEdit: canUseRepo(u, rp)}
+		rc := &repoCtx{Repo: rp, CloneURL: cloneURL(r, rp.Name), SSHURL: s.sshURL(r, rp.Name), CanEdit: canUseRepo(u, rp)}
 		rc.Branches, _ = s.Repos.Branches(ctx, rp.Name)
 		rc.Default = s.Repos.DefaultBranch(ctx, rp.Name)
 		rc.Ref = r.URL.Query().Get("ref")
@@ -404,7 +423,7 @@ func (s *Server) repoEdit(w http.ResponseWriter, r *http.Request, u *user, rc *r
 		return
 	}
 	s.renderRepo(w, r, u, rc, http.StatusOK, "edit.html", map[string]any{
-		"Path": p, "Orig": p, "Content": string(b), "Base": rc.SHA, "Branch": rc.Ref, "CRLF": bytes.Contains(b, []byte("\r\n")),
+		"Path": p, "Orig": p, "Content": string(b), "Base": rc.SHA, "Branch": s.editTarget(rc, u), "Protected": s.protectedPR(rc, rc.Ref), "CRLF": bytes.Contains(b, []byte("\r\n")),
 		"Message": "Update " + path.Base(p), "Crumbs": crumbs(p),
 	})
 }
@@ -468,6 +487,10 @@ func (s *Server) repoCommitSubmit(w http.ResponseWriter, r *http.Request, u *use
 			return
 		}
 	}
+	if s.protectedPR(rc, target) {
+		again(target + " is protected: changes go through pull requests. Commit to a new branch (like " + suggestBranch(rc, u) + "), then open a pull request.")
+		return
+	}
 	req := repos.CommitRequest{Branch: target, Parent: base, Message: msg, Author: s.author(u)}
 	if _, exists := s.Repos.BranchExists(ctx, rc.Repo.Name, target); exists {
 		if target != from {
@@ -512,6 +535,10 @@ func (s *Server) repoDeleteFile(w http.ResponseWriter, r *http.Request, u *user,
 		return
 	}
 	back := rc.Link("blob", p)
+	if s.protectedPR(rc, rc.Ref) {
+		fail(w, r, back, rc.Ref+" is protected: delete the file on another branch and open a pull request.")
+		return
+	}
 	if !rc.IsBranch || rc.SHA != r.FormValue("base") {
 		fail(w, r, back, "The branch changed since you opened this page. Reload and try again.")
 		return
@@ -766,4 +793,19 @@ func (s *Server) repoDelete(w http.ResponseWriter, r *http.Request, u *user, rc 
 	}
 	log.Printf("repos: %s deleted %s", u.ID, rc.Repo.Name)
 	done(w, r, "/code", "Deleted "+rc.Repo.Name+".")
+}
+
+// protectedPR reports whether branch only takes changes through pull requests.
+func (s *Server) protectedPR(rc *repoCtx, branch string) bool {
+	p := rc.Meta.Protected(branch)
+	return p != nil && p.RequirePR
+}
+
+// editTarget is the branch a web edit commits to: the current one, or a new
+// one when the current branch is protected.
+func (s *Server) editTarget(rc *repoCtx, u *user) string {
+	if s.protectedPR(rc, rc.Ref) {
+		return suggestBranch(rc, u)
+	}
+	return rc.Ref
 }
