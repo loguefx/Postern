@@ -184,11 +184,35 @@ type stripSeg struct {
 	Grow       float64
 }
 
+// stripState keeps the timeline to what matters: up or down. Slow answers
+// count as up; server errors and timeouts count as down.
+func stripState(s string) string {
+	switch s {
+	case history.Slow:
+		return history.Up
+	case history.Degraded:
+		return history.Down
+	}
+	return s
+}
+
 func strip(segs []history.Seg, from, to time.Time) []stripSeg {
 	f := timeFmt(to.Sub(from))
 	total := float64(to.Sub(from))
-	var out []stripSeg
+	var merged []history.Seg
 	for _, g := range segs {
+		g.State = stripState(g.State)
+		if n := len(merged); n > 0 && merged[n-1].State == g.State && !merged[n-1].To.Before(g.From) {
+			merged[n-1].To = g.To
+			if merged[n-1].Note == "" {
+				merged[n-1].Note = g.Note
+			}
+			continue
+		}
+		merged = append(merged, g)
+	}
+	var out []stripSeg
+	for _, g := range merged {
 		tip := fmt.Sprintf("%s %s · %s → %s (%s)", stateIcon(g.State), stateWord(g.State),
 			g.From.Format(f), g.To.Format(f), human(g.Duration()))
 		if g.Note != "" {
@@ -482,7 +506,7 @@ func (s *Server) appHistory(w http.ResponseWriter, r *http.Request, u *user) {
 		"Calendar":  s.calendar(a, month, now, p.Day, r.URL.Query()),
 		"FromValue": p.From.Format(dtLocal), "ToValue": p.To.Format(dtLocal), "Max": now.Format(dtLocal),
 		"NowIcon": stateIcon(string(s.Health.Get(a.ID).State)),
-		"States":  []string{history.Up, history.Slow, history.Degraded, history.Down, history.NoData},
+		"States":  []string{history.Up, history.Down},
 	}
 	s.render(w, r, u, http.StatusOK, "history.html", data)
 }
